@@ -20,11 +20,25 @@
                 <MenuItem Command="{x:Static app:AppCommands.Save}" />
                 <MenuItem Command="{x:Static app:AppCommands.SaveAs}" />
                 <Separator />
+                <MenuItem Command="{x:Static app:AppCommands.ChangePassword}" />
+                <Separator />
+                <MenuItem Command="{x:Static app:AppCommands.Print}" />
+                <Separator />
                 <MenuItem Command="{x:Static app:AppCommands.Exit}" />
             </MenuItem>
             <MenuItem Header="편집(_E)">
                 <MenuItem Command="Undo" Header="실행 취소" />
                 <MenuItem Command="Redo" Header="다시 실행" />
+                <Separator />
+                <MenuItem Command="Copy" Header="복사" />
+                <MenuItem Command="SelectAll" Header="모두 선택" />
+                <Separator />
+                <MenuItem Command="{x:Static app:AppCommands.Find}" />
+                <MenuItem Command="{x:Static app:AppCommands.FindNext}" />
+                <MenuItem Command="{x:Static app:AppCommands.FindPrevious}" />
+                <Separator />
+                <MenuItem Command="{x:Static app:AppCommands.AddWatermark}" />
+                <MenuItem Command="{x:Static app:AppCommands.AddNumbers}" />
             </MenuItem>
             <MenuItem Header="보기(_V)" SubmenuOpened="OnViewMenuOpened">
                 <MenuItem Command="{x:Static app:AppCommands.ZoomIn}" />
@@ -59,6 +73,12 @@
                 <StackPanel Orientation="Horizontal">
                     <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE74E;" />
                     <TextBlock Margin="6,0,0,0" Text="저장" />
+                </StackPanel>
+            </Button>
+            <Button AutomationProperties.Name="인쇄" Command="{x:Static app:AppCommands.Print}" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" ToolTip="문서를 인쇄합니다. (Ctrl+P)">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE749;" />
+                    <TextBlock Margin="6,0,0,0" Text="인쇄" />
                 </StackPanel>
             </Button>
         </DockPanel>

@@ -34,6 +34,8 @@ public partial class DocumentView
     /// <summary>편집을 실행하고, 할 수 없는 이유를 사용자에게 알린다.</summary>
     private async Task RunAsync(Func<Task> edit)
     {
+        // 양식 칸에 적던 내용을 먼저 넣어야 편집 순서가 맞는다.
+        if (Viewer.HasPendingInput) Viewer.CommitField();
         Cursor = Cursors.AppStarting;
         try
         {
@@ -165,7 +167,7 @@ public partial class DocumentView
     private async Task<bool> TransferAsync(
         DocumentViewModel source, IReadOnlyList<PageItem> pages, DocumentViewModel target, int index, bool moves)
     {
-        if (source.Document is { RequiresPassword: true, IsEditingRestricted: false } && target.Document is { RequiresPassword: false }
+        if (source is { RequiresPassword: true, Document.IsEditingRestricted: false } && !target.RequiresPassword
             && !MessageWindow.Confirm(OwnerWindow, "암호가 없는 문서로 페이지를 보냅니다",
                 "암호로 보호된 문서의 페이지지만, 받는 문서에는 암호가 없어 저장하면 누구나 볼 수 있습니다.", "계속"))
         {

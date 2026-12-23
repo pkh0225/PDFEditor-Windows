@@ -72,7 +72,12 @@ public sealed partial class PdfView
         set
         {
             _tool = value;
-            if (value != EditTool.Select) _selected = null;
+            if (value != EditTool.Select)
+            {
+                CommitField();
+                _selected = null;
+                ClearTextSelection();
+            }
             CancelDrag();
             Cursor = value == EditTool.Select ? null : Cursors.Cross;
             InvalidateVisual();
@@ -102,14 +107,11 @@ public sealed partial class PdfView
     {
         ArgumentNullException.ThrowIfNull(annotation);
         if (page < 0 || page >= PageCount || !AnnotationsOf(_pages[page]).Any(item => ReferenceEquals(item, annotation))) return;
+        ClearTextSelection();
         _selected = (page, annotation);
         LoadPicture(_pages[page], annotation);
         InvalidateVisual();
-        if (!reveals || ToScreen(page) is not { } toScreen) return;
-        var bounds = Transform(toScreen, annotation.Bounds);
-        if (new Rect(_viewport).Contains(bounds)) return;
-        SetCurrentPage(page);
-        ScrollTo(_offset.X + bounds.X + bounds.Width / 2 - _viewport.Width / 2, _offset.Y + bounds.Y + bounds.Height / 2 - _viewport.Height / 2);
+        if (reveals) Reveal(page, annotation.Bounds);
     }
 
     public bool IsPageVisible(int page) => page >= 0 && page < PageCount && PageRect(page).IntersectsWith(new Rect(_viewport));
@@ -366,6 +368,11 @@ public sealed partial class PdfView
             if (HandleAt(position) is { } handle) cursor = handle == DragMode.Rotate ? Cursors.Hand : Cursors.SizeNWSE;
             else if (PageUnder(position) is { } page && AnnotationAt(page, position) is { } annotation) cursor = annotation.CanMove ? Cursors.SizeAll : Cursors.Hand;
         }
+        if (cursor is null && PageUnder(position) is { } filled && FieldAt(filled, position) is { } field)
+        {
+            cursor = field.Kind == FieldKind.Text ? Cursors.IBeam : Cursors.Hand;
+        }
+        if (cursor is null && PageUnder(position) is { } under && ToPage(under, position) is { } point && TextOf(under)?.IndexAt(point) is not null) cursor = Cursors.IBeam;
         Cursor = cursor;
     }
 
@@ -375,7 +382,10 @@ public sealed partial class PdfView
     {
         base.OnMouseLeftButtonDown(e);
         e.Handled = Press(e.GetPosition(this), e.ClickCount);
-        if (_drag is { IsCommitting: false } && !CaptureMouse()) CancelDrag();
+        if (_textAnchor is null && _drag is not { IsCommitting: false }) return;
+        if (CaptureMouse()) return;
+        EndTextDrag();
+        CancelDrag();
     }
 
     /// <returns>주석 편집에 쓴 클릭이면 true.</returns>
@@ -402,12 +412,16 @@ public sealed partial class PdfView
             _drag = new Drag(handle, current.Page, grabbed, position) { Original = current.Annotation };
             return true;
         }
-        if (PageUnder(position) is not { } page || AnnotationAt(page, position) is not { } hit || ToPage(page, position) is not { } point)
+        int? under = PageUnder(position);
+        if (under is not { } page || AnnotationAt(page, position) is not { } hit || ToPage(page, position) is not { } point)
         {
-            if (_selected is null) return false;
+            bool wasSelected = _selected is not null;
             _selected = null;
             InvalidateVisual();
-            return true;
+            if (under is { } fielded && PressField(fielded, position)) return true;
+            if (under is { } pressed) return PressText(pressed, position, clickCount) || wasSelected;
+            ClearTextSelection();
+            return wasSelected;
         }
         Select(page, hit);
         if (clickCount == 2) Dispatcher.InvokeAsync(() => host.EditAsync(page, hit));
@@ -423,6 +437,11 @@ public sealed partial class PdfView
 
     internal void MoveTo(Point position)
     {
+        if (_textAnchor is not null)
+        {
+            ExtendText(position);
+            return;
+        }
         if (_drag is not { IsCommitting: false } drag)
         {
             if (_drag is null && PageCount > 0) UpdateCursor(position);
@@ -497,13 +516,14 @@ public sealed partial class PdfView
     protected override async void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        if (_drag is not { IsCommitting: false }) return;
+        if (_textAnchor is null && _drag is not { IsCommitting: false }) return;
         e.Handled = true;
         await ReleaseAsync(e.GetPosition(this));
     }
 
     internal async Task ReleaseAsync(Point position)
     {
+        if (EndTextDrag()) return;
         if (_drag is not { IsCommitting: false } drag) return;
         // 놓는 순간의 위치까지 반영한다.
         if (drag.HasMoved) Follow(drag, position);
@@ -528,6 +548,7 @@ public sealed partial class PdfView
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
+        EndTextDrag();
         CancelDrag();
     }
 
@@ -555,8 +576,9 @@ public sealed partial class PdfView
                     host.CancelTool();
                     return true;
                 }
-                if (_selected is null) return false;
+                if (_selected is null && !HasTextSelection) return false;
                 _selected = null;
+                ClearTextSelection();
                 InvalidateVisual();
                 return true;
             case Key.Delete when _drag is null:

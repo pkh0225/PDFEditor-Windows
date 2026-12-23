@@ -17,6 +17,8 @@ public static class AnnotationFactory
 
     private const double InkPadding = 14;
     private const double MaximumTextWidth = 480;
+    /// <summary>페이지 번호와 페이지 아래쪽 사이의 간격.</summary>
+    private const double LabelMargin = 24;
     private static readonly Size TextPadding = new(6, 4);
     private static readonly Typeface TextFace = new("Segoe UI, Malgun Gothic");
 
@@ -32,10 +34,39 @@ public static class AnnotationFactory
         return new TextAnnotation(Below(topLeft, size, turns), text, color, fontSize, turns, outline);
     }
 
-    /// <summary>왼쪽 위 자리를 유지하고 내용과 스타일을 바꾼다.</summary>
+    /// <summary>워터마크나 페이지 번호. 회전한 페이지에서도 화면에 보이는 방향을 기준으로 놓는다.</summary>
+    /// <param name="isAtBottom">가운데 대신 아래쪽 가운데에 놓는다.</param>
+    public static TextAnnotation Label(string text, PdfRect visible, int turns, double fontSize, double opacity, bool isAtBottom)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        turns &= 3;
+        var (outline, size) = Layout(text, fontSize);
+        double shownHeight = (turns & 1) == 0 ? visible.Height : visible.Width;
+        double below = isAtBottom ? Math.Max(shownHeight / 2 - LabelMargin - size.Height / 2, 0) : 0;
+        var middle = new Point((visible.Left + visible.Right) / 2, (visible.Bottom + visible.Top) / 2);
+        var center = Annotation.Turn(new Point(0, -below), turns * Math.PI / 2, middle);
+        return new TextAnnotation(Around(center, size, turns), text, Colors.Black, fontSize, turns, outline) { LabelOpacity = opacity };
+    }
+
+    private static PdfRect Around(Point center, Size size, int turns)
+    {
+        double width = (turns & 1) == 0 ? size.Width : size.Height;
+        double height = (turns & 1) == 0 ? size.Height : size.Width;
+        return new PdfRect(center.X - width / 2, center.Y - height / 2, center.X + width / 2, center.Y + height / 2);
+    }
+
+    /// <summary>왼쪽 위 자리를 유지하고 내용과 스타일을 바꾼다. 워터마크와 페이지 번호는 가운데를 유지한다.</summary>
     public static TextAnnotation Restyle(TextAnnotation annotation, string text, Color color, double fontSize)
     {
         ArgumentNullException.ThrowIfNull(annotation);
+        if (annotation.LabelOpacity is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(text);
+            var (outline, size) = Layout(text, fontSize);
+            var box = annotation.Box;
+            var center = new Point((box.Left + box.Right) / 2, (box.Bottom + box.Top) / 2);
+            return annotation with { Box = Around(center, size, annotation.Turns), Content = text, Color = color, FontSize = fontSize, Outline = outline };
+        }
         return Text(text, TopLeft(annotation.Box, annotation.Turns), annotation.Turns, color, fontSize) with { Origin = annotation.Origin };
     }
 
@@ -45,6 +76,7 @@ public static class AnnotationFactory
         ArgumentNullException.ThrowIfNull(annotation);
         if (annotation is not TextAnnotation { Outline: null } text || string.IsNullOrWhiteSpace(text.Content)) return annotation;
         var (outline, size) = Layout(text.Content, text.FontSize);
+        if (text.LabelOpacity is not null) return text with { Outline = outline };
         // 다른 앱이 만든 상자는 크기가 다를 수 있으므로 상자의 왼쪽 위에 맞춰 놓는다.
         bool isSideways = (text.Turns & 1) != 0;
         double width = isSideways ? text.Box.Height : text.Box.Width;
@@ -62,10 +94,7 @@ public static class AnnotationFactory
     /// <summary>화면에서 봤을 때 <paramref name="topLeft"/>가 왼쪽 위인 상자.</summary>
     private static PdfRect Below(Point topLeft, Size size, int turns)
     {
-        var center = Annotation.Turn(new Point(size.Width / 2, -size.Height / 2), turns * Math.PI / 2, topLeft);
-        double width = (turns & 1) == 0 ? size.Width : size.Height;
-        double height = (turns & 1) == 0 ? size.Height : size.Width;
-        return new PdfRect(center.X - width / 2, center.Y - height / 2, center.X + width / 2, center.Y + height / 2);
+        return Around(Annotation.Turn(new Point(size.Width / 2, -size.Height / 2), turns * Math.PI / 2, topLeft), size, turns);
     }
 
     private static Point TopLeft(PdfRect box, int turns) => (turns & 3) switch

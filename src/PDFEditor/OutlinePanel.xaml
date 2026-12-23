@@ -1,0 +1,69 @@
+<UserControl x:Class="PDFEditor.OutlinePanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.Name="목차">
+    <DockPanel>
+        <StackPanel Margin="6,4" DockPanel.Dock="Bottom" Orientation="Horizontal">
+            <Button x:Name="AddButton" AutomationProperties.Name="현재 페이지를 목차에 추가" Click="OnAdd" Content="&#xE710;" Style="{StaticResource IconButton}"
+                    ToolTip="현재 페이지를 목차에 추가: 고른 항목 바로 아래에 넣습니다. 고른 항목이 없으면 맨 끝에 넣습니다." />
+            <Button x:Name="EditButton" AutomationProperties.Name="고른 목차 항목 편집" Click="OnEdit" Content="&#xE712;" IsEnabled="False" Style="{StaticResource IconButton}"
+                    ToolTip="목차 항목 편집: 고른 항목의 이름, 순서, 단계, 대상 페이지를 바꾸거나 삭제합니다." />
+        </StackPanel>
+        <Grid>
+            <TextBlock x:Name="EmptyText" Margin="12" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       Text="목차가 없습니다.&#x0a;+ 단추로 지금 보는 페이지를 추가하세요." TextAlignment="Center" TextWrapping="Wrap" />
+            <ListBox x:Name="Rows" AutomationProperties.Name="목차 항목" Background="Transparent" BorderThickness="0" ContextMenuOpening="OnContextMenuOpening"
+                     HorizontalContentAlignment="Stretch" PreviewKeyDown="OnRowsKeyDown" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     SelectionChanged="OnSelectionChanged" VirtualizingPanel.VirtualizationMode="Recycling">
+                <ListBox.ContextMenu>
+                    <!-- 항목은 열 때마다 고른 줄에 맞춰 채운다. -->
+                    <ContextMenu />
+                </ListBox.ContextMenu>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                        <Setter Property="ToolTip" Value="{Binding Tip}" />
+                        <EventSetter Event="PreviewMouseLeftButtonUp" Handler="OnRowClick" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Row" Margin="4,1" Padding="4,4,8,4" Background="Transparent" CornerRadius="4">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource ControlAltFillColorQuarternaryBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="{Binding Indent, Mode=OneTime}">
+                            <Button x:Name="Toggle" MinWidth="18" Padding="2" AutomationProperties.Name="펼치기" Click="OnToggle" Content="&#xE76C;"
+                                    Focusable="False" FontSize="9" Style="{StaticResource IconButton}" Visibility="Hidden" />
+                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right" FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Target, Mode=OneTime}" />
+                            <TextBlock Margin="2,0,0,0" VerticalAlignment="Center" Text="{Binding Label, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding HasChildren}" Value="True">
+                                <Setter TargetName="Toggle" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                <Setter TargetName="Toggle" Property="Content" Value="&#xE70D;" />
+                                <Setter TargetName="Toggle" Property="AutomationProperties.Name" Value="접기" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+    </DockPanel>
+</UserControl>

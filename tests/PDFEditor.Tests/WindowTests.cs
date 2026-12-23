@@ -14,7 +14,7 @@ using SharpDocument = PdfSharp.Pdf.PdfDocument;
 namespace PDFEditor.Tests;
 
 /// <summary>실제 창을 화면 밖에 띄워 메뉴와 끌어 놓기를 확인한다.</summary>
-public sealed class WindowTests
+public sealed partial class WindowTests
 {
     private static PdfDocument MakeDocument(params int[] widths)
     {
@@ -379,6 +379,9 @@ public sealed class WindowTests
                     var manager = new WindowManager(AppSettings.Load(Path.Combine(folder, "settings.json")));
                     await CheckAsync(manager);
                     await CheckAnnotationsAsync(manager);
+                    await CheckReadingAsync(manager);
+                    await CheckFormAsync(manager);
+                    await CheckThumbnailsAsync(manager);
                 }
                 catch (Exception ex)
                 {

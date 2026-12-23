@@ -106,4 +106,9 @@ public interface IAnnotationHost
     Task DeletePageAsync();
 
     void CancelTool();
+
+    /// <summary>양식 칸을 채울 수 있는가.</summary>
+    bool CanFill { get; }
+
+    void SetField(int page, FormField field, FieldValue value);
 }

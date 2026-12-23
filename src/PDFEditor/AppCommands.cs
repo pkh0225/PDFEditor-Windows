@@ -12,7 +12,17 @@ public static class AppCommands
     public static RoutedUICommand CloseTab { get; } = Create("탭 닫기", nameof(CloseTab), new KeyGesture(Key.W, ModifierKeys.Control));
     public static RoutedUICommand Save { get; } = Create("저장", nameof(Save), new KeyGesture(Key.S, ModifierKeys.Control));
     public static RoutedUICommand SaveAs { get; } = Create("새 이름으로 저장…", nameof(SaveAs), new KeyGesture(Key.S, ModifierKeys.Control | ModifierKeys.Shift));
+    public static RoutedUICommand ChangePassword { get; } = Create("암호 설정…", nameof(ChangePassword));
+    public static RoutedUICommand Print { get; } = Create("인쇄…", nameof(Print), new KeyGesture(Key.P, ModifierKeys.Control));
     public static RoutedUICommand Exit { get; } = Create("끝내기", nameof(Exit));
+
+    public static RoutedUICommand Find { get; } = Create("찾기…", nameof(Find), new KeyGesture(Key.F, ModifierKeys.Control));
+    public static RoutedUICommand FindNext { get; } = Create("다음 찾기", nameof(FindNext), new KeyGesture(Key.F3), new KeyGesture(Key.G, ModifierKeys.Control));
+    public static RoutedUICommand FindPrevious { get; } = Create("이전 찾기", nameof(FindPrevious),
+        new KeyGesture(Key.F3, ModifierKeys.Shift), new KeyGesture(Key.G, ModifierKeys.Control | ModifierKeys.Shift));
+
+    public static RoutedUICommand AddWatermark { get; } = Create("워터마크…", nameof(AddWatermark));
+    public static RoutedUICommand AddNumbers { get; } = Create("페이지 번호…", nameof(AddNumbers));
 
     public static RoutedUICommand ZoomIn { get; } = Create("확대", nameof(ZoomIn),
         new KeyGesture(Key.OemPlus, ModifierKeys.Control, "Ctrl++"), new KeyGesture(Key.Add, ModifierKeys.Control),

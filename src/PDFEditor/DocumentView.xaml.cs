@@ -33,6 +33,8 @@ public partial class DocumentView : UserControl
         DependencyPropertyDescriptor.FromProperty(PdfView.ZoomPercentProperty, typeof(PdfView))
             .AddValueChanged(Viewer, (_, _) => ShowZoom());
         StartAnnotations();
+        StartFind();
+        StartOutline();
         ShowDocument();
     }
 
@@ -53,6 +55,8 @@ public partial class DocumentView : UserControl
         SelectOnly(_model.CurrentPage);
         ShowPageNumber();
         ShowZoom();
+        RestartFind();
+        Outline.Reset();
         _ = RefreshAnnotationListAsync();
         if (_model.HasDocument) Dispatcher.InvokeAsync(Viewer.Focus, System.Windows.Threading.DispatcherPriority.Input);
     }
@@ -70,6 +74,7 @@ public partial class DocumentView : UserControl
             return;
         }
         Viewer.Update(PageContents(), _model.CurrentPage?.Index ?? 0, change.Focus is not null);
+        RestartFind();
         var pages = _model.Pages.ToHashSet();
         PageItem[] selection = [.. (change.Selection ?? [.. _selection]).Where(pages.Contains)];
         if (selection.Length == 0 && _model.CurrentPage is { } current) selection = [current];

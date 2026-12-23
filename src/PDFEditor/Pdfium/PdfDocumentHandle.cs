@@ -26,6 +26,9 @@ internal sealed unsafe class PdfDocumentHandle : SafeHandle
 
     internal nint Document => handle;
 
+    /// <summary>문서를 연 원본 데이터. 새로 만든 문서에는 없다.</summary>
+    internal byte[]? Data => _data.IsAllocated ? _data.Target as byte[] : null;
+
     /// <summary>양식 환경. 만들지 못했으면 0이다.</summary>
     internal nint Form { get; private set; }
 

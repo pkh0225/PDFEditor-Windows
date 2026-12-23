@@ -38,8 +38,9 @@ public partial class MainWindow : Window
     }
 
     /// <summary>선택한 탭에 문서가 열려 있을 때의 문서 화면.</summary>
-    private PdfView? ActiveViewer =>
-        SelectedTab is { HasDocument: true } tab && _views.TryGetValue(tab, out var view) ? view.PdfView : null;
+    private DocumentView? ActiveView => SelectedTab is { HasDocument: true } tab && _views.TryGetValue(tab, out var view) ? view : null;
+
+    private PdfView? ActiveViewer => ActiveView?.PdfView;
 
     private void BindCommands()
     {
@@ -56,6 +57,9 @@ public partial class MainWindow : Window
         BindAsync(AppCommands.Save, () => SelectedTab is { } tab ? _manager.SaveAsync(this, tab) : Task.CompletedTask, () => SelectedTab?.CanSave == true);
         BindAsync(AppCommands.SaveAs, () => SelectedTab is { } tab ? _manager.SaveAsAsync(this, tab) : Task.CompletedTask,
             () => SelectedTab is { HasDocument: true, IsBusy: false });
+        BindAsync(AppCommands.ChangePassword, () => ActiveView?.ChangePasswordAsync() ?? Task.CompletedTask,
+            () => SelectedTab is { HasDocument: true, IsBusy: false });
+        BindAsync(AppCommands.Print, () => ActiveView?.PrintAsync() ?? Task.CompletedTask, () => SelectedTab is { HasDocument: true, IsBusy: false });
         BindAsync(AppCommands.Exit, async () =>
         {
             foreach (var window in Application.Current.Windows.OfType<MainWindow>().ToArray())
@@ -67,6 +71,16 @@ public partial class MainWindow : Window
         Bind(ApplicationCommands.Undo, () => SelectedTab?.Undo(), () => SelectedTab?.CanUndo == true);
         Bind(ApplicationCommands.Redo, () => SelectedTab?.Redo(), () => SelectedTab?.CanRedo == true);
         InputBindings.Add(new KeyBinding(ApplicationCommands.Redo, Key.Z, ModifierKeys.Control | ModifierKeys.Shift));
+        // 글자 상자나 목록에 초점이 있으면 그 컨트롤이 먼저 처리한다.
+        BindAsync(ApplicationCommands.Copy, () => ActiveView?.CopyTextAsync() ?? Task.CompletedTask, () => ActiveViewer?.HasTextSelection == true);
+        Bind(ApplicationCommands.SelectAll, () => ActiveViewer?.SelectAllText(), HasViewer);
+        Bind(AppCommands.Find, () => ActiveView?.OpenFind(), HasViewer);
+        BindAsync(AppCommands.FindNext, () => ActiveView?.FindNextAsync(1) ?? Task.CompletedTask, HasViewer);
+        BindAsync(AppCommands.FindPrevious, () => ActiveView?.FindNextAsync(-1) ?? Task.CompletedTask, HasViewer);
+        BindAsync(AppCommands.AddWatermark, () => ActiveView?.AddLabelsAsync(false) ?? Task.CompletedTask,
+            () => SelectedTab is { HasDocument: true, IsBusy: false });
+        BindAsync(AppCommands.AddNumbers, () => ActiveView?.AddLabelsAsync(true) ?? Task.CompletedTask,
+            () => SelectedTab is { HasDocument: true, IsBusy: false });
         Bind(AppCommands.ZoomIn, () => ActiveViewer?.ZoomIn(), HasViewer);
         Bind(AppCommands.ZoomOut, () => ActiveViewer?.ZoomOut(), HasViewer);
         Bind(AppCommands.ActualSize, () => ActiveViewer?.ZoomTo(1), HasViewer);

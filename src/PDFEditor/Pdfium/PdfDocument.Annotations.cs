@@ -198,6 +198,14 @@ public sealed partial class PdfDocument
                 };
             case NativeMethods.AnnotationStamp:
                 if (ReadShape(annotation, entry.Rect, Main(Colors.Black), colors?.Read(order, true)) is { } shape) return shape;
+                if (contents.Trim().Length > 0 && ReadNumber(annotation, KeyPrefix + "LabelSize") is { } labelSize && labelSize > 0
+                    && ReadNumber(annotation, KeyPrefix + "LabelOpacity") is { } opacity && ReadNumber(annotation, KeyPrefix + "LabelAngle") is { } angle)
+                {
+                    return new TextAnnotation(entry.Rect, contents, Opaque(Main(Colors.Black)), labelSize, (int)Math.Round(angle / 90) & 3, null)
+                    {
+                        LabelOpacity = opacity,
+                    };
+                }
                 if (NativeMethods.FPDFAnnot_HasKey(annotation, KeyPrefix + "LabelSize") != 0) return new FileAnnotation(entry.Rect, AnnotationKind.Text, contents);
                 return ReadImage(annotation, entry.Rect) ?? (Annotation)new FileAnnotation(entry.Rect, AnnotationKind.Image, contents);
             default:
@@ -484,6 +492,7 @@ public sealed partial class PdfDocument
     {
         nint annotation = NativeMethods.FPDFPage_CreateAnnot(page, content switch
         {
+            TextAnnotation { LabelOpacity: not null } => NativeMethods.AnnotationStamp,
             TextAnnotation => NativeMethods.AnnotationFreeText,
             NoteAnnotation => NativeMethods.AnnotationText,
             InkAnnotation => NativeMethods.AnnotationInk,
@@ -500,6 +509,14 @@ public sealed partial class PdfDocument
             // 색과 테두리를 바꾸면 PDFium이 모양을 지우므로 모양은 항상 마지막에 넣는다.
             switch (content)
             {
+                case TextAnnotation { LabelOpacity: { } opacity } label:
+                    // 맥용 앱과 같은 형식이라 어느 쪽에서 저장해도 다시 고칠 수 있다.
+                    SetColor(annotation, label.Color, false);
+                    WriteNumber(annotation, 0, KeyPrefix + "LabelSize", label.FontSize);
+                    WriteNumber(annotation, 1, KeyPrefix + "LabelOpacity", opacity);
+                    WriteNumber(annotation, 2, KeyPrefix + "LabelAngle", label.Turns * 90);
+                    AppendArt(annotation, label.Art);
+                    break;
                 case TextAnnotation text:
                     WriteText(annotation, text);
                     break;
