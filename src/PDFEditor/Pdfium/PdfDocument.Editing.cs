@@ -105,7 +105,7 @@ public sealed partial class PdfDocument
             bool isSameOrder = pages.Count == basis.PageCount
                 && pages.Select((page, index) => page.Source == basis && page.Index == index).All(isSame => isSame);
             byte[] data = basis.ToBytes();
-            if (isSameOrder) return data;
+            if (isSameOrder && pages.All(page => page.Annotations is null)) return data;
 
             using var work = Open(data, basis._password);
             // 다른 문서의 페이지는 문서별로 한 번에 가져와야 글꼴 같은 공통 자원이 중복되지 않는다.
@@ -121,6 +121,8 @@ public sealed partial class PdfDocument
                 Import(work._handle.Document, group.Key, [.. group.Select(item => item.page.Index)], count);
                 foreach (var (_, order) in group) positions[order] = count++;
             }
+            for (int order = 0; order < pages.Count; order++) WriteAnnotations(work._handle.Document, positions[order], pages[order]);
+            if (isSameOrder) return work.ToBytes();
             MoveToFront(work._handle.Document, positions);
             for (int index = count - 1; index >= pages.Count; index--) RemovePage(work._handle.Document, index);
             return work.ToBytes();
@@ -128,7 +130,14 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>페이지들을 주석과 함께 복사해, 원본과 관계없이 쓸 수 있는 새 문서로 만든다.</summary>
-    public static PdfDocument Copy(IReadOnlyList<PageContent> pages) => Create(document => CopyInto(document, pages));
+    public static PdfDocument Copy(IReadOnlyList<PageContent> pages)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+        var copy = Create(document => CopyInto(document, pages));
+        if (pages.All(page => page.Annotations is null)) return copy;
+        // 새로 쓴 주석의 숫자 값은 저장한 데이터에서만 바로잡을 수 있으므로 다시 연다.
+        using (copy) return Open(copy.ToBytes());
+    }
 
     private static void CopyInto(nint document, IReadOnlyList<PageContent> pages)
     {
@@ -140,6 +149,7 @@ public sealed partial class PdfDocument
             Import(document, source, [.. pages.Skip(start).Take(end - start).Select(page => page.Index)], start);
             start = end;
         }
+        for (int order = 0; order < pages.Count; order++) WriteAnnotations(document, order, pages[order]);
     }
 
     /// <summary>회전·영역을 적용하고, 모양이 없는 양식 칸은 모양을 만들어 둔다. 다른 문서로 옮기면 만들 수 없기 때문이다.</summary>
@@ -147,6 +157,7 @@ public sealed partial class PdfDocument
     {
         ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
         Apply(content.Index, content.Geometry);
+        ShowAnnotations(content.Index, null);
         if (_handle.Form == 0) return;
         nint page = LoadPage(content.Index);
         NativeMethods.FORM_OnAfterLoadPage(page, _handle.Form);
@@ -293,9 +304,7 @@ public sealed partial class PdfDocument
         BitmapSource image;
         try
         {
-            decoder = BitmapDecoder.Create(new MemoryStream(file),
-                BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
-            image = decoder.Frames[0];
+            (decoder, image) = Decode(file);
         }
         catch (Exception ex) when (ex is NotSupportedException or IOException or ArgumentException or OverflowException or COMException)
         {
@@ -333,8 +342,15 @@ public sealed partial class PdfDocument
         });
     }
 
+    internal static (BitmapDecoder Decoder, BitmapFrame Frame) Decode(byte[] file)
+    {
+        var decoder = BitmapDecoder.Create(new MemoryStream(file),
+            BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+        return (decoder, decoder.Frames[0]);
+    }
+
     /// <summary>카메라가 기록한 방향(EXIF 1~8). 없으면 1이다.</summary>
-    private static int ReadOrientation(BitmapSource image)
+    internal static int ReadOrientation(BitmapSource image)
     {
         try
         {

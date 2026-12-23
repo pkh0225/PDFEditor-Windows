@@ -18,6 +18,9 @@ public sealed class AppSettings
 
     private sealed record Stored(List<string>? RecentFiles, WindowPlacement? Window);
 
+    /// <summary>설정 파일이 있는 폴더.</summary>
+    public string Folder => Path.GetDirectoryName(_path) ?? "";
+
     /// <summary>최근 연 파일. 가장 최근 것이 앞에 온다.</summary>
     public IReadOnlyList<string> RecentFiles { get; private set; } = [];
 

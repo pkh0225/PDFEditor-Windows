@@ -15,7 +15,7 @@ public sealed class ThumbnailImage : FrameworkElement
     public static readonly DependencyProperty PageProperty = DependencyProperty.Register(
         nameof(Page), typeof(PageContent), typeof(ThumbnailImage),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender,
-            static (sender, _) => ((ThumbnailImage)sender).Reload()));
+            static (sender, e) => ((ThumbnailImage)sender).Reload(e.OldValue as PageContent)));
 
     public static readonly DependencyProperty CacheProperty = DependencyProperty.Register(
         nameof(Cache), typeof(ThumbnailCache), typeof(ThumbnailImage),
@@ -78,10 +78,13 @@ public sealed class ThumbnailImage : FrameworkElement
         _image = null;
     }
 
-    private async void Reload()
+    /// <param name="previous">바뀌기 전의 페이지. 주석만 다르면 새로 그릴 때까지 이전 그림을 남겨 깜박이지 않게 한다.</param>
+    private async void Reload(PageContent? previous = null)
     {
+        var kept = previous is not null && Page?.IsSamePage(previous) == true ? _image : null;
         // 목록이 행을 재사용하므로 이전 페이지의 그림과 요청을 먼저 버린다.
         Release();
+        _image = kept;
         InvalidateVisual();
         if (!IsLoaded || Page is not { } page || Cache is not { } cache) return;
         if (cache.Find(page) is { } cached)

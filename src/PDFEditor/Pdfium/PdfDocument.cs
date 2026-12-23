@@ -36,6 +36,8 @@ public sealed partial class PdfDocument : IDisposable
         _originalBoxes = new PageBoxes?[PageCount];
         _originalTurns = new int?[PageCount];
         _applied = new PageGeometry[PageCount];
+        _facts = new PageFacts?[PageCount];
+        _shownAnnotations = new IReadOnlyList<Annotation>?[PageCount];
     }
 
     /// <summary>화면에 보이는 방향(회전·자르기 반영)의 페이지 크기(pt).</summary>
@@ -104,7 +106,8 @@ public sealed partial class PdfDocument : IDisposable
     /// 페이지를 <paramref name="fullWidth"/> × <paramref name="fullHeight"/> 픽셀로 봤을 때의 <paramref name="region"/> 부분을 그린다.
     /// 문서가 닫혔거나 페이지를 읽을 수 없으면 null.
     /// </summary>
-    public unsafe BitmapSource? Render(int pageIndex, int fullWidth, int fullHeight, Int32Rect region, PageGeometry geometry = default)
+    public unsafe BitmapSource? Render(
+        int pageIndex, int fullWidth, int fullHeight, Int32Rect region, PageGeometry geometry = default, IReadOnlyList<Annotation>? annotations = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(region.Width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(region.Height);
@@ -116,6 +119,7 @@ public sealed partial class PdfDocument : IDisposable
             try
             {
                 Apply(pageIndex, geometry);
+                ShowAnnotations(pageIndex, annotations);
             }
             catch (InvalidDataException)
             {
@@ -158,12 +162,13 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>백그라운드에서 그린다. 취소하면 <see cref="OperationCanceledException"/>이 발생한다.</summary>
     public async Task<BitmapSource?> RenderAsync(
-        int pageIndex, int fullWidth, int fullHeight, Int32Rect region, CancellationToken cancellationToken, PageGeometry geometry = default)
+        int pageIndex, int fullWidth, int fullHeight, Int32Rect region, CancellationToken cancellationToken,
+        PageGeometry geometry = default, IReadOnlyList<Annotation>? annotations = null)
     {
         await RenderGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await Task.Run(() => Render(pageIndex, fullWidth, fullHeight, region, geometry), cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => Render(pageIndex, fullWidth, fullHeight, region, geometry, annotations), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -197,7 +202,9 @@ public sealed partial class PdfDocument : IDisposable
         {
             target.Free();
         }
-        return stream.ToArray();
+        byte[] result = stream.ToArray();
+        FixValues(result);
+        return result;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

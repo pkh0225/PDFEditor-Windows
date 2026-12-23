@@ -18,7 +18,8 @@ public enum PagePlacement
 
 /// <param name="Focus">보여 줄 페이지. null이면 보던 곳에 그대로 있는다.</param>
 /// <param name="Selection">새로 고를 페이지들. null이면 고른 페이지를 유지한다.</param>
-public sealed record PagesChange(PageItem? Focus, IReadOnlyList<PageItem>? Selection);
+/// <param name="Annotated">주석만 바뀐 페이지들. 비어 있지 않으면 순서와 크기는 그대로다.</param>
+public sealed record PagesChange(PageItem? Focus, IReadOnlyList<PageItem>? Selection, IReadOnlyList<PageItem> Annotated);
 
 /// <summary>페이지 편집과 실행 취소.</summary>
 public sealed partial class DocumentViewModel
@@ -294,6 +295,8 @@ public sealed partial class DocumentViewModel
         List<PageItem> changed = [.. target.Where(state => !existing.Contains(state.Item) || state.Item.Content != state.Content).Select(state => state.Item)];
         int firstRemoved = Pages.TakeWhile(kept.Contains).Count();
         bool hasRemoved = firstRemoved < Pages.Count;
+        bool isAnnotation = changed.Count > 0 && target.Select(state => state.Item).SequenceEqual(Pages)
+            && target.All(state => state.Item.Content.IsSamePage(state.Content));
 
         IsUpdatingPages = true;
         try
@@ -312,11 +315,18 @@ public sealed partial class DocumentViewModel
             }
             for (int index = 0; index < Pages.Count; index++) Pages[index].Index = index;
 
-            PageItem? focus = null;
-            if (changed.Count > 0) focus = changed[0];
-            else if (hasRemoved) focus = Pages[Math.Min(firstRemoved, Pages.Count - 1)];
-            CurrentPage = focus ?? CurrentPage;
-            PagesChanged?.Invoke(new PagesChange(focus, selection ?? (changed.Count > 0 ? changed : focus is null ? null : [focus])));
+            if (isAnnotation)
+            {
+                PagesChanged?.Invoke(new PagesChange(null, null, changed));
+            }
+            else
+            {
+                PageItem? focus = null;
+                if (changed.Count > 0) focus = changed[0];
+                else if (hasRemoved) focus = Pages[Math.Min(firstRemoved, Pages.Count - 1)];
+                CurrentPage = focus ?? CurrentPage;
+                PagesChanged?.Invoke(new PagesChange(focus, selection ?? (changed.Count > 0 ? changed : focus is null ? null : [focus]), []));
+            }
         }
         finally
         {

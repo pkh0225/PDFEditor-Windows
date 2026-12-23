@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Win32;
+using PDFEditor.Controls;
 using PDFEditor.Documents;
 using PDFEditor.Pdfium;
 using PDFEditor.Services;
@@ -18,6 +19,11 @@ public sealed class WindowManager(AppSettings settings)
     private readonly HashSet<string> _opening = new(StringComparer.OrdinalIgnoreCase);
 
     public AppSettings Settings { get; } = settings;
+
+    /// <summary>새 주석의 기본 스타일. 앱을 끄면 처음 값으로 돌아간다.</summary>
+    public AnnotationStyle AnnotationStyle { get; } = new();
+
+    public SignatureStore Signatures { get; } = new(Path.Combine(settings.Folder, "signature.dat"));
 
     /// <summary>창을 만든다. <paramref name="tab"/>이 없으면 빈 탭 하나로 시작한다.</summary>
     public MainWindow CreateWindow(DocumentViewModel? tab = null, DocumentView? view = null)

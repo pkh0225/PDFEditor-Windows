@@ -1,0 +1,27 @@
+<Window x:Class="PDFEditor.SignatureWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="서명 만들기" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
+        ShowInTaskbar="False" UseLayoutRounding="True" WindowStartupLocation="CenterOwner">
+    <StackPanel Width="442" Margin="24">
+        <TextBlock FontSize="18" FontWeight="SemiBold" Text="서명 만들기" />
+        <TextBlock Margin="0,8,0,14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                   Text="아래 칸에 서명을 그리거나, 서명 이미지를 고르세요. 한 번 만들면 다음부터 클릭만으로 넣을 수 있습니다." />
+        <!-- 서명은 문서처럼 흰 바탕에 검은 펜으로 그린다. 테마와 관계없이 같은 색을 쓴다. -->
+        <Border Width="442" Height="170" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1">
+            <InkCanvas x:Name="Pad" AutomationProperties.Name="서명을 그리는 칸" Background="White" StrokeCollected="OnStrokeCollected">
+                <InkCanvas.DefaultDrawingAttributes>
+                    <DrawingAttributes Width="2.2" Height="2.2" Color="Black" FitToCurve="True" StylusTip="Ellipse" />
+                </InkCanvas.DefaultDrawingAttributes>
+            </InkCanvas>
+        </Border>
+        <DockPanel Margin="0,16,0,0" LastChildFill="False">
+            <Button Click="OnPick" Content="이미지 고르기…" />
+            <Button x:Name="ClearButton" Margin="8,0,0,0" Click="OnClear" Content="지우기" IsEnabled="False" />
+            <Button MinWidth="80" Margin="8,0,0,0" Content="취소" DockPanel.Dock="Right" IsCancel="True" />
+            <Button x:Name="UseButton" MinWidth="80" Click="OnUse" Content="사용" DockPanel.Dock="Right" IsDefault="True" IsEnabled="False" />
+        </DockPanel>
+        <TextBlock Margin="0,14,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                   Text="서명은 이 PC의 현재 사용자만 읽을 수 있게 암호화해 저장합니다." />
+    </StackPanel>
+</Window>

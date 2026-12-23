@@ -1,0 +1,29 @@
+<Window x:Class="PDFEditor.AnnotationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:PDFEditor.Controls"
+        Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" UseLayoutRounding="True" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="24">
+        <TextBlock x:Name="Heading" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock x:Name="Message" Margin="0,8,0,14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+        <TextBox x:Name="ContentBox" Height="110" Margin="0,0,0,14" AcceptsReturn="True" AutomationProperties.Name="내용"
+                 TextChanged="OnTextChanged" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" />
+        <StackPanel x:Name="ColorPanel" Margin="0,0,0,12">
+            <TextBlock x:Name="ColorLabel" Margin="0,0,0,4" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="색상" />
+            <controls:ColorPicker x:Name="ColorBox" AutomationProperties.Name="색상" />
+        </StackPanel>
+        <StackPanel x:Name="FillPanel" Margin="0,0,0,12">
+            <TextBlock Margin="0,0,0,4" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="채우기" />
+            <controls:ColorPicker x:Name="FillBox" AllowsNone="True" AutomationProperties.Name="채우기" />
+        </StackPanel>
+        <StackPanel x:Name="SizePanel" Margin="0,0,0,4" Orientation="Horizontal">
+            <TextBlock x:Name="SizeLabel" Width="96" VerticalAlignment="Center" />
+            <ComboBox x:Name="SizeBox" Width="110" />
+        </StackPanel>
+        <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
+            <Button x:Name="ConfirmButton" MinWidth="88" Click="OnConfirm" Content="확인" IsDefault="True" />
+            <Button MinWidth="88" Margin="8,0,0,0" Content="취소" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

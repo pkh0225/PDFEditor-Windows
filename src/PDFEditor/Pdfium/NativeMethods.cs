@@ -233,4 +233,262 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial int FPDFImageObj_SetMatrix(nint image, double a, double b, double c, double d, double e, double f);
+
+    // ---- 주석 ----
+
+    internal const int AnnotationText = 1;
+    internal const int AnnotationLink = 2;
+    internal const int AnnotationFreeText = 3;
+    internal const int AnnotationSquare = 5;
+    internal const int AnnotationCircle = 6;
+    internal const int AnnotationHighlight = 9;
+    internal const int AnnotationUnderline = 10;
+    internal const int AnnotationSquiggly = 11;
+    internal const int AnnotationStrikeOut = 12;
+    internal const int AnnotationStamp = 13;
+    internal const int AnnotationInk = 15;
+    internal const int AnnotationPopup = 16;
+    internal const int AnnotationWidget = 20;
+
+    internal const int AnnotationHidden = 1 << 1;
+    internal const int AnnotationPrint = 1 << 2;
+
+    internal const int PathObject = 2;
+    internal const int ImageObject = 3;
+    /// <summary>알파를 미리 곱한 BGRA. (FPDFBitmap_BGRA_Premul)</summary>
+    internal const int BitmapBgraPremultiplied = 5;
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PointF
+    {
+        public float X;
+        public float Y;
+    }
+
+    /// <summary>FS_QUADPOINTSF.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct QuadF
+    {
+        public float X1;
+        public float Y1;
+        public float X2;
+        public float Y2;
+        public float X3;
+        public float Y3;
+        public float X4;
+        public float Y4;
+    }
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPage_GetAnnotCount(nint page);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFPage_GetAnnot(nint page, int index);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPage_GetAnnotIndex(nint page, nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFPage_CreateAnnot(nint page, int subtype);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void FPDFPage_CloseAnnot(nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPage_RemoveAnnot(nint page, int index);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetSubtype(nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetFlags(nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_SetFlags(nint annotation, int flags);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetRect(nint annotation, RectF* rect);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_SetRect(nint annotation, RectF* rect);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_HasKey(nint annotation, string key);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFAnnot_GetLinkedAnnot(nint annotation, string key);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint FPDFAnnot_GetStringValue(nint annotation, string key, char* buffer, uint bytes);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_SetStringValue(nint annotation, string key, [MarshalAs(UnmanagedType.LPWStr)] string value);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetNumberValue(nint annotation, string key, float* value);
+
+    /// <summary>주석의 모양을 그리기 명령으로 지정한다. null이면 모양을 지운다.</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_SetAP(nint annotation, int mode, [MarshalAs(UnmanagedType.LPWStr)] string? operators);
+
+    /// <summary>type은 0이 테두리, 1이 안쪽이다. 모양이 있는 주석에서는 실패한다.</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetColor(nint annotation, int type, uint* r, uint* g, uint* b, uint* a);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_SetColor(nint annotation, int type, uint r, uint g, uint b, uint a);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetBorder(nint annotation, float* horizontalRadius, float* verticalRadius, float* width);
+
+    /// <summary>선 굵기를 바꾸고 모양을 지운다.</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_SetBorder(nint annotation, float horizontalRadius, float verticalRadius, float width);
+
+    /// <summary>손글씨와 스탬프의 모양에 개체를 더한다. 성공하면 개체의 소유권이 넘어간다.</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_AppendObject(nint annotation, nint pageObject);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetObjectCount(nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFAnnot_GetObject(nint annotation, int index);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_AddInkStroke(nint annotation, PointF* points, nuint count);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint FPDFAnnot_GetInkListCount(nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint FPDFAnnot_GetInkListPath(nint annotation, uint index, PointF* points, uint count);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nuint FPDFAnnot_CountAttachmentPoints(nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetAttachmentPoints(nint annotation, nuint index, QuadF* quad);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_AppendAttachmentPoints(nint annotation, QuadF* quad);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFPageObj_CreateNewPath(float x, float y);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPageObj_GetType(nint pageObject);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPageObj_GetMatrix(nint pageObject, Matrix* matrix);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPageObj_SetMatrix(nint pageObject, Matrix* matrix);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPageObj_GetStrokeWidth(nint pageObject, float* width);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPageObj_SetStrokeWidth(nint pageObject, float width);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPageObj_SetStrokeColor(nint pageObject, uint r, uint g, uint b, uint a);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPageObj_SetFillColor(nint pageObject, uint r, uint g, uint b, uint a);
+
+    /// <summary>0은 자른 끝, 1은 둥근 끝이다.</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPageObj_SetLineCap(nint pageObject, int cap);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPageObj_SetLineJoin(nint pageObject, int join);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPath_MoveTo(nint path, float x, float y);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPath_LineTo(nint path, float x, float y);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPath_BezierTo(nint path, float x1, float y1, float x2, float y2, float x3, float y3);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPath_Close(nint path);
+
+    /// <summary>fillMode는 0이 없음, 2가 겹친 곳도 채움이다.</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPath_SetDrawMode(nint path, int fillMode, int stroke);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFImageObj_GetImagePixelSize(nint image, uint* width, uint* height);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFImageObj_GetRenderedBitmap(nint document, nint page, nint image);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFBitmap_GetFormat(nint bitmap);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFBitmap_GetWidth(nint bitmap);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFBitmap_GetHeight(nint bitmap);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFBitmap_GetStride(nint bitmap);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFBitmap_GetBuffer(nint bitmap);
 }

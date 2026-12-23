@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace PDFEditor.Pdfium;
@@ -26,6 +27,9 @@ public readonly record struct PageGeometry(int Turns, PdfRect? Media, PdfRect? C
 /// <param name="Size">보이는 방향의 크기(pt).</param>
 public sealed record PageContent(PdfDocument Source, int Index, PageGeometry Geometry, Size Size)
 {
+    /// <summary>편집한 주석 전체. null이면 파일 그대로다. 편집할 때마다 새 목록을 만들므로 목록 객체로 변경을 구분한다.</summary>
+    public IReadOnlyList<Annotation>? Annotations { get; init; }
+
     /// <summary>시계 방향으로 <paramref name="turns"/> × 90° 돌린다.</summary>
     public PageContent Rotate(int turns) => this with
     {
@@ -34,6 +38,17 @@ public sealed record PageContent(PdfDocument Source, int Index, PageGeometry Geo
     };
 
     public Task<PageBoxes> ReadBoxesAsync() => Task.Run(() => Source.ReadBoxes(Index));
+
+    /// <summary>지금 이 페이지에 있는 주석. 뒤에 있을수록 위에 그려진다.</summary>
+    public async Task<IReadOnlyList<Annotation>> ReadAnnotationsAsync() =>
+        Annotations ?? (await Source.ReadFactsAsync(Index)).Annotations;
+
+    /// <summary>주석만 다르고 나머지는 같은 페이지인가.</summary>
+    public bool IsSamePage(PageContent other) =>
+        ReferenceEquals(Source, other.Source) && Index == other.Index && Geometry == other.Geometry;
+
+    /// <summary>화면에서 시계 방향으로 돌아가 있는 90° 횟수(0~3).</summary>
+    public int TurnsFrom(PageBoxes original) => (original.Turns + Geometry.Turns) & 3;
 
     /// <summary>지금 보이는 영역.</summary>
     public PdfRect VisibleBox(PageBoxes original) =>
@@ -65,6 +80,22 @@ public sealed record PageContent(PdfDocument Source, int Index, PageGeometry Geo
         _ => (box.Left + up * box.Width, box.Top - right * box.Height),
     };
 
+    /// <summary>회전 전의 PDF 좌표를 화면의 <paramref name="shown"/> 자리(위쪽 원점)로 옮기는 변환.</summary>
+    public Matrix ToScreen(PageBoxes original, Rect shown)
+    {
+        var box = VisibleBox(original);
+        // 보이는 방향의 오른쪽(right)과 위쪽(up)을 0~1로 나타낸 뒤 화면 자리에 맞춘다.
+        var (rx, ry, r0, ux, uy, u0) = ((original.Turns + Geometry.Turns) & 3) switch
+        {
+            0 => (1 / box.Width, 0.0, -box.Left / box.Width, 0.0, 1 / box.Height, -box.Bottom / box.Height),
+            1 => (0.0, 1 / box.Height, -box.Bottom / box.Height, -1 / box.Width, 0.0, box.Right / box.Width),
+            2 => (-1 / box.Width, 0.0, box.Right / box.Width, 0.0, -1 / box.Height, box.Top / box.Height),
+            _ => (0.0, -1 / box.Height, box.Top / box.Height, 1 / box.Width, 0.0, -box.Left / box.Width),
+        };
+        return new Matrix(rx * shown.Width, -ux * shown.Height, ry * shown.Width, -uy * shown.Height,
+            shown.X + r0 * shown.Width, shown.Y + (1 - u0) * shown.Height);
+    }
+
     private static PdfRect Intersect(PdfRect a, PdfRect b)
     {
         var common = new PdfRect(
@@ -73,5 +104,5 @@ public sealed record PageContent(PdfDocument Source, int Index, PageGeometry Geo
     }
 
     public Task<BitmapSource?> RenderAsync(int fullWidth, int fullHeight, Int32Rect region, CancellationToken cancellationToken) =>
-        Source.RenderAsync(Index, fullWidth, fullHeight, region, cancellationToken, Geometry);
+        Source.RenderAsync(Index, fullWidth, fullHeight, region, cancellationToken, Geometry, Annotations);
 }

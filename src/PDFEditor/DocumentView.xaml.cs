@@ -32,6 +32,7 @@ public partial class DocumentView : UserControl
         model.PagesChanged += OnPagesChanged;
         DependencyPropertyDescriptor.FromProperty(PdfView.ZoomPercentProperty, typeof(PdfView))
             .AddValueChanged(Viewer, (_, _) => ShowZoom());
+        StartAnnotations();
         ShowDocument();
     }
 
@@ -47,10 +48,12 @@ public partial class DocumentView : UserControl
     {
         EmptyState.Visibility = _model.HasDocument ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = _model.HasDocument ? Visibility.Visible : Visibility.Collapsed;
+        SetTool(EditTool.Select);
         Viewer.Pages = PageContents();
         SelectOnly(_model.CurrentPage);
         ShowPageNumber();
         ShowZoom();
+        _ = RefreshAnnotationListAsync();
         if (_model.HasDocument) Dispatcher.InvokeAsync(Viewer.Focus, System.Windows.Threading.DispatcherPriority.Input);
     }
 
@@ -58,6 +61,14 @@ public partial class DocumentView : UserControl
 
     private void OnPagesChanged(PagesChange change)
     {
+        _ = RefreshAnnotationListAsync();
+        if (change.Annotated.Count > 0)
+        {
+            Viewer.UpdateAnnotations(PageContents());
+            // 되돌린 주석이 화면 밖에 있으면 그 페이지를 보여 준다.
+            if (!change.Annotated.Any(page => Viewer.IsPageVisible(page.Index))) Viewer.GoToPage(change.Annotated[0].Index);
+            return;
+        }
         Viewer.Update(PageContents(), _model.CurrentPage?.Index ?? 0, change.Focus is not null);
         var pages = _model.Pages.ToHashSet();
         PageItem[] selection = [.. (change.Selection ?? [.. _selection]).Where(pages.Contains)];

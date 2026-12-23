@@ -14,7 +14,7 @@ namespace PDFEditor.Controls;
 /// 페이지를 세로로 이어 보여 주는 화면. <see cref="ScrollViewer"/> 안에 <c>CanContentScroll="True"</c>로 넣어 쓴다.
 /// 보이는 페이지만 그리고, 배율이 커서 한 장이 너무 클 때는 보이는 부분만 그린다.
 /// </summary>
-public sealed class PdfView : FrameworkElement, IScrollInfo
+public sealed partial class PdfView : FrameworkElement, IScrollInfo
 {
     public const double MinimumScale = 0.001;
     public const double MaximumScale = 8;
@@ -41,7 +41,12 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
         new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>그려 둔 그림. Region은 페이지 전체를 FullWidth × FullHeight로 봤을 때 그림이 차지하는 자리다.</summary>
-    private readonly record struct Rendered(BitmapSource Image, int FullWidth, int FullHeight, Int32Rect Region);
+    /// <param name="IsStale">주석이 바뀌기 전의 그림이다. 새로 그릴 때까지만 쓴다.</param>
+    private readonly record struct Rendered(BitmapSource Image, int FullWidth, int FullHeight, Int32Rect Region, bool IsStale = false)
+    {
+        /// <summary>그림에 아직 없는 주석. 화면에 직접 그린다.</summary>
+        public IReadOnlyList<Annotation> Missing { get; init; } = [];
+    }
 
     private sealed record Request(int FullWidth, int FullHeight, Int32Rect Region, CancellationTokenSource Cancellation);
 
@@ -91,6 +96,9 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
         set
         {
             ArgumentNullException.ThrowIfNull(value);
+            CancelDrag();
+            _lifted = null;
+            _selected = null;
             _pages = value;
             ReleaseImages();
             _offset = default;
@@ -113,7 +121,10 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
     {
         ArgumentNullException.ThrowIfNull(pages);
         double inside = CurrentPageIndex < _tops.Length ? _offset.Y - _tops[CurrentPageIndex] : 0;
+        CancelDrag();
+        _lifted = null;
         _pages = pages;
+        KeepSelection();
         CurrentPageIndex = Math.Clamp(current, 0, Math.Max(pages.Count - 1, 0));
         _fittedPage = -1;
         Relayout();
@@ -353,19 +364,29 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
             var outline = rect;
             outline.Inflate(0.5 / _dpi, 0.5 / _dpi);
             drawingContext.DrawRectangle(Brushes.White, border, outline);
-            bool hasImage = _rendered.TryGetValue(_pages[page], out var rendered);
+            bool hasImage = _rendered.TryGetValue(Shown(page), out var rendered);
             if ((!hasImage || rendered.Region.Width < rendered.FullWidth || rendered.Region.Height < rendered.FullHeight)
                 && PlaceholderProvider?.Invoke(_pages[page]) is { } placeholder)
             {
                 drawingContext.DrawImage(placeholder, rect);
             }
             if (!hasImage) continue;
-            double scaleX = rect.Width / rendered.FullWidth;
-            double scaleY = rect.Height / rendered.FullHeight;
-            drawingContext.DrawImage(rendered.Image, new Rect(
-                rect.X + rendered.Region.X * scaleX, rect.Y + rendered.Region.Y * scaleY,
-                rendered.Region.Width * scaleX, rendered.Region.Height * scaleY));
+            drawingContext.DrawImage(rendered.Image, ImageRect(rect, rendered));
+            if (rendered.Missing.Count == 0) continue;
+            drawingContext.PushClip(new RectangleGeometry(rect));
+            DrawMissing(drawingContext, page, rendered);
+            drawingContext.Pop();
         }
+        DrawOverlay(drawingContext);
+    }
+
+    /// <summary>그림이 화면에서 차지할 자리.</summary>
+    private static Rect ImageRect(Rect page, Rendered rendered)
+    {
+        double scaleX = page.Width / rendered.FullWidth;
+        double scaleY = page.Height / rendered.FullHeight;
+        return new Rect(page.X + rendered.Region.X * scaleX, page.Y + rendered.Region.Y * scaleY,
+            rendered.Region.Width * scaleX, rendered.Region.Height * scaleY);
     }
 
     private void ReleaseImages()
@@ -381,18 +402,23 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
         if (PageCount == 0 || !IsLoaded || _viewport.Width <= 0 || _viewport.Height <= 0) return;
         int first = PageAt(_offset.Y);
         int last = PageAt(_offset.Y + _viewport.Height);
-        var nearby = _pages.Skip(first - 1).Take(last - Math.Max(first - 1, 0) + 2).ToHashSet();
+        int from = Math.Max(first - 1, 0);
+        var nearby = Enumerable.Range(from, Math.Min(last + 1, PageCount - 1) - from + 1).Select(Shown).ToHashSet();
         foreach (var page in _rendered.Keys.Where(page => !nearby.Contains(page)).ToArray()) _rendered.Remove(page);
         foreach (var page in _requests.Keys.Where(page => !nearby.Contains(page)).ToArray()) CancelRequest(page);
 
-        for (int page = first; page <= last; page++) EnsureRendered(page, true);
+        for (int page = first; page <= last; page++)
+        {
+            EnsureFacts(_pages[page]);
+            EnsureRendered(page, true);
+        }
         if (last + 1 < PageCount) EnsureRendered(last + 1, false);
         if (first > 0) EnsureRendered(first - 1, false);
     }
 
     private void EnsureRendered(int page, bool isVisible)
     {
-        var content = _pages[page];
+        var content = Shown(page);
         var (width, height) = PixelSize(page);
         long pixels = (long)width * height;
         if (!isVisible && pixels > MaximumPrefetchPixels) return;
@@ -407,7 +433,7 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
             region = VisibleRegion(page, width, height, 0.5);
         }
 
-        if (_rendered.TryGetValue(content, out var rendered)
+        if (_rendered.TryGetValue(content, out var rendered) && !rendered.IsStale
             && rendered.FullWidth == width && rendered.FullHeight == height && Contains(rendered.Region, needed))
         {
             CancelRequest(content);
@@ -494,6 +520,8 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
         base.OnKeyDown(e);
         switch (e.Key)
         {
+            case var key when HandleAnnotationKey(key):
+                break;
             case Key.Home:
                 ScrollByUser(_offset.X, 0);
                 break;

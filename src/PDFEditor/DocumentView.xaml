@@ -26,6 +26,7 @@
                 <ColumnDefinition Width="180" MinWidth="120" MaxWidth="420" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" MinWidth="300" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <ListBox x:Name="Thumbnails" AllowDrop="True" AutomationProperties.Name="페이지 목록" Background="Transparent" BorderThickness="0"
@@ -131,11 +132,120 @@
                     <Button AutomationProperties.Name="페이지 크기 변경" Click="OnResize" Content="&#xE9A6;"
                             Style="{StaticResource IconButton}" ToolTip="페이지 크기 변경: 선택한 페이지의 용지 크기와 방향을 바꿉니다." />
                 </WrapPanel>
-                <ScrollViewer CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Auto" PanningMode="Both" VerticalScrollBarVisibility="Visible">
+                <WrapPanel x:Name="Tools" Margin="8,0,8,4" HorizontalAlignment="Center" DockPanel.Dock="Top">
+                    <ToggleButton AutomationProperties.Name="텍스트" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Text}"
+                                  ToolTip="텍스트 추가: 클릭한 위치에 글자를 넣습니다.">
+                        <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE8D2;" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="손글씨" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Draw}"
+                                  ToolTip="손글씨: 마우스로 드래그해서 그립니다.">
+                        <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE76D;" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="직선" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Line}"
+                                  ToolTip="직선: 드래그하면 시작점과 끝점을 잇는 선을 긋습니다.">
+                        <Path Data="M2,14 L14,2" Style="{StaticResource ToolShape}" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="화살표" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Arrow}"
+                                  ToolTip="화살표: 드래그하면 끝점에 화살촉이 있는 직선을 긋습니다. 안쪽 색은 색 단추의 채우기에서 고릅니다.">
+                        <Path Data="M2,14 L14,2 M7,2 L14,2 L14,9" Style="{StaticResource ToolShape}" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="사각형" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Rectangle}"
+                                  ToolTip="사각형: 드래그한 두 점을 대각선으로 하는 사각형을 그립니다. 안쪽 색은 색 단추의 채우기에서 고릅니다.">
+                        <Path Data="M1,3 H15 V13 H1 Z" Style="{StaticResource ToolShape}" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="둥근 사각형" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.RoundedRectangle}"
+                                  ToolTip="둥근 사각형: 모서리가 둥근 사각형을 그립니다. 안쪽 색은 색 단추의 채우기에서 고릅니다.">
+                        <Path Data="M5,3 H11 A4,4 0 0 1 15,7 V9 A4,4 0 0 1 11,13 H5 A4,4 0 0 1 1,9 V7 A4,4 0 0 1 5,3 Z" Style="{StaticResource ToolShape}" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="원" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Circle}"
+                                  ToolTip="원: 드래그한 크기의 원을 그립니다. 안쪽 색은 색 단추의 채우기에서 고릅니다.">
+                        <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 Z" Style="{StaticResource ToolShape}" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="타원" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Ellipse}"
+                                  ToolTip="타원: 드래그한 두 점을 대각선으로 하는 타원을 그립니다. 안쪽 색은 색 단추의 채우기에서 고릅니다.">
+                        <Path Data="M8,3.5 A7.2,4.5 0 1 1 7.99,3.5 Z" Style="{StaticResource ToolShape}" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="형광펜" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Highlight}"
+                                  ToolTip="형광펜: 드래그하면 시작점과 끝점을 잇는 직선으로 칠합니다.">
+                        <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE7E6;" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="밑줄" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Underline}"
+                                  ToolTip="밑줄: 드래그하면 시작점과 끝점을 잇는 직선으로 긋습니다.">
+                        <Path Data="M4,1.5 V7 A4,4 0 0 0 12,7 V1.5 M2.5,14.5 H13.5" Style="{StaticResource ToolShape}" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="메모" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Note}"
+                                  ToolTip="메모: 클릭한 위치에 메모를 넣습니다.">
+                        <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE70B;" />
+                    </ToggleButton>
+                    <ToggleButton x:Name="SignatureButton" AutomationProperties.Name="서명" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Signature}"
+                                  ToolTip="서명: 페이지를 한 번 클릭해 넣습니다. 없으면 먼저 그립니다.">
+                        <ToggleButton.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Click="OnUseSignature" Header="서명 넣기" />
+                                <MenuItem Click="OnDrawSignature" Header="서명 새로 만들기…" />
+                                <MenuItem Click="OnPickSignature" Header="이미지로 서명 만들기…" />
+                            </ContextMenu>
+                        </ToggleButton.ContextMenu>
+                        <Path Data="M1,11 C4,3 7,1 7,4 C7,8 3,11 5,12 C7,12 8,7 9.5,8 C10.5,9 9.5,11 11,11 C12.5,11 13,9.5 15,9.5 M1,14.5 H15" Style="{StaticResource ToolShape}" />
+                    </ToggleButton>
+                    <ToggleButton AutomationProperties.Name="이미지" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Image}"
+                                  ToolTip="이미지: 페이지를 한 번 클릭해 올립니다. 모서리로 크기, 위 손잡이로 회전합니다.">
+                        <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE8B9;" />
+                    </ToggleButton>
+                    <ToggleButton x:Name="StyleButton" Margin="10,0,0,0" AutomationProperties.Name="색과 크기"
+                                  ToolTip="색과 크기: 새 주석의 기본 색과 크기를 고릅니다. 기존 주석은 더블클릭해서 수정합니다.">
+                        <ToggleButton.Style>
+                            <Style BasedOn="{StaticResource ToolToggle}" TargetType="ToggleButton">
+                                <Style.Triggers>
+                                    <!-- 창이 열려 있을 때 단추를 누르면 닫히기만 하고 다시 열리지 않게 한다. -->
+                                    <DataTrigger Binding="{Binding IsOpen, ElementName=StylePopup}" Value="True">
+                                        <Setter Property="IsHitTestVisible" Value="False" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                        <Border x:Name="ToolColor" Width="18" Height="18" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="9" />
+                    </ToggleButton>
+                    <Popup x:Name="StylePopup" AllowsTransparency="True" IsOpen="{Binding IsChecked, ElementName=StyleButton}" Opened="OnStyleOpened"
+                           Placement="Bottom" PlacementTarget="{Binding ElementName=StyleButton}" PopupAnimation="Fade" StaysOpen="False">
+                        <Border Width="322" Margin="8" Padding="16" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                                BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                            <StackPanel>
+                                <TextBlock FontWeight="SemiBold" Text="새로 만들 때의 기본값" />
+                                <TextBlock Margin="0,4,0,12" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                           Text="이미 만든 주석은 바뀌지 않습니다. 기존 주석은 더블클릭해서 수정하세요." />
+                                <TextBlock Margin="0,0,0,4" FontWeight="SemiBold" Text="텍스트" />
+                                <controls:ColorPicker x:Name="TextColorBox" AutomationProperties.Name="텍스트 색" />
+                                <DockPanel Margin="0,6,0,14">
+                                    <TextBlock Width="110" VerticalAlignment="Center" FontSize="12" Text="글자 크기 (pt)" />
+                                    <ComboBox x:Name="TextSizeBox" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="글자 크기" />
+                                </DockPanel>
+                                <TextBlock Margin="0,0,0,4" FontWeight="SemiBold" Text="손글씨 / 도형" />
+                                <controls:ColorPicker x:Name="InkColorBox" AutomationProperties.Name="손글씨와 도형 색" />
+                                <DockPanel Margin="0,6,0,6">
+                                    <TextBlock Width="110" VerticalAlignment="Center" FontSize="12" Text="선 굵기 (pt)" />
+                                    <ComboBox x:Name="InkWidthBox" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="선 굵기" />
+                                </DockPanel>
+                                <TextBlock Margin="0,0,0,4" FontSize="12" Text="채우기" />
+                                <controls:ColorPicker x:Name="FillColorBox" Margin="0,0,0,14" AllowsNone="True" AutomationProperties.Name="도형 채우기" />
+                                <TextBlock Margin="0,0,0,4" FontWeight="SemiBold" Text="형광펜 / 밑줄 / 메모" />
+                                <controls:ColorPicker x:Name="MarkupColorBox" AutomationProperties.Name="형광펜, 밑줄, 메모 색" />
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                    <ToggleButton x:Name="AnnotationListButton" Margin="10,0,0,0" AutomationProperties.Name="주석 목록" Checked="OnAnnotationListToggled" Unchecked="OnAnnotationListToggled" Style="{StaticResource ToolToggle}"
+                                  ToolTip="주석 목록: 주석을 검색하고 위치를 찾아 수정하거나 삭제합니다.">
+                        <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE8FD;" />
+                    </ToggleButton>
+                </WrapPanel>
+                <ScrollViewer x:Name="Scroller" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Auto" PanningMode="Both" VerticalScrollBarVisibility="Visible">
                     <controls:PdfView x:Name="Viewer" Background="{DynamicResource SolidBackgroundFillColorTertiaryBrush}"
-                                      PageBorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+                                      PageBorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                      SelectionBrush="{DynamicResource AccentFillColorDefaultBrush}" />
                 </ScrollViewer>
             </DockPanel>
+
+            <app:AnnotationPanel x:Name="AnnotationList" Grid.Column="3" Width="280" Visibility="Collapsed" />
         </Grid>
     </Grid>
 </UserControl>

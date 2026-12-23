@@ -1,0 +1,45 @@
+<UserControl x:Class="PDFEditor.Controls.ColorPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+    <ListBox x:Name="Swatches" HorizontalAlignment="Left" Background="Transparent" BorderThickness="0" Padding="0"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+             SelectionChanged="OnSelectionChanged">
+        <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+                <UniformGrid Columns="8" />
+            </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemContainerStyle>
+            <Style TargetType="ListBoxItem">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                <Setter Property="ToolTip" Value="{Binding Name}" />
+                <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <!-- 고른 색은 색과 관계없이 알아볼 수 있게 바깥 테두리로 나타낸다. -->
+                            <Border x:Name="Ring" Margin="1" Padding="2" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="6">
+                                <Border Width="22" Height="22" Background="{Binding Brush}" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                        BorderThickness="1" CornerRadius="3">
+                                    <Line x:Name="Slash" Stroke="#E62626" StrokeThickness="2" Visibility="Collapsed" X1="1" X2="19" Y1="19" Y2="1" />
+                                </Border>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Color}" Value="{x:Null}">
+                                    <Setter TargetName="Slash" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ListBox.ItemContainerStyle>
+    </ListBox>
+</UserControl>

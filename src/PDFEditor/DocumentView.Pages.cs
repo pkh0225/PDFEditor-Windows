@@ -20,7 +20,7 @@ public partial class DocumentView
         public static PageDrag? From(DragEventArgs e) => e.Data.GetDataPresent(Format) ? e.Data.GetData(Format) as PageDrag : null;
     }
 
-    private static readonly string[] ImageExtensions =
+    internal static readonly string[] ImageExtensions =
         [".jpg", ".jpeg", ".jfif", ".png", ".bmp", ".gif", ".tif", ".tiff", ".heic", ".heif", ".webp"];
 
     private Point? _dragStart;
