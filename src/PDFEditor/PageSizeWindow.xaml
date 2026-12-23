@@ -1,0 +1,44 @@
+<Window x:Class="PDFEditor.PageSizeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="페이지 크기 변경" Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="24">
+        <TextBlock FontSize="18" FontWeight="SemiBold" Text="페이지 크기 변경" />
+        <TextBlock x:Name="CountText" Margin="0,8,0,14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+        <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="현재 페이지 크기" />
+        <TextBlock x:Name="CurrentText" Margin="0,2,0,16" FontWeight="SemiBold" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="72" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock VerticalAlignment="Center" Text="용지" />
+            <ComboBox x:Name="PaperBox" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="용지"
+                      DisplayMemberPath="Name" SelectionChanged="OnPaperChanged" />
+            <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="방향" />
+            <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,10" Orientation="Horizontal">
+                <RadioButton x:Name="PortraitButton" Checked="OnOrientationChanged" Content="세로" GroupName="Orientation" IsChecked="True" />
+                <RadioButton x:Name="LandscapeButton" Margin="16,0,0,0" Checked="OnOrientationChanged" Content="가로" GroupName="Orientation" />
+            </StackPanel>
+            <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="크기" />
+            <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                <TextBox x:Name="WidthBox" Width="96" AutomationProperties.Name="너비 (mm)" TextChanged="OnSizeTextChanged" />
+                <TextBlock Margin="8,0" VerticalAlignment="Center" Text="×" />
+                <TextBox x:Name="HeightBox" Width="96" AutomationProperties.Name="높이 (mm)" TextChanged="OnSizeTextChanged" />
+                <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="mm" />
+            </StackPanel>
+        </Grid>
+        <CheckBox x:Name="FitBox" Margin="0,16,0,4" Checked="OnFitChanged" Content="내용을 용지에 맞춰 크기 조절" IsChecked="True" Unchecked="OnFitChanged" />
+        <TextBlock x:Name="FitText" MinHeight="34" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+        <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
+            <Button x:Name="ApplyButton" MinWidth="88" Click="OnApply" Content="적용" IsDefault="True" />
+            <Button MinWidth="88" Margin="8,0,0,0" Content="취소" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

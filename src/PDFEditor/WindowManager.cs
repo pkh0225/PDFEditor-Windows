@@ -72,6 +72,18 @@ public sealed class WindowManager(AppSettings settings)
         if (dialog.ShowDialog(window) == true) await OpenAllAsync(dialog.FileNames, window);
     }
 
+    /// <summary>페이지를 보낼 수 있는 다른 문서들.</summary>
+    internal IReadOnlyList<DocumentViewModel> OtherDocuments(DocumentViewModel document) =>
+        [.. _windows.SelectMany(window => window.Tabs).Where(tab => tab != document && tab.HasDocument)];
+
+    /// <summary>문서의 탭을 앞으로 가져온다.</summary>
+    internal void Reveal(DocumentViewModel document)
+    {
+        if (_windows.FirstOrDefault(window => window.Tabs.Contains(document)) is not { } window) return;
+        window.SelectedTab = document;
+        window.BringToFront();
+    }
+
     private (MainWindow Window, DocumentViewModel Tab)? FindOpen(string path)
     {
         foreach (var window in _windows)
@@ -126,7 +138,7 @@ public sealed class WindowManager(AppSettings settings)
     }
 
     /// <summary>필요하면 맞을 때까지 암호를 물어 문서를 연다. 취소하면 null.</summary>
-    private static async Task<PdfDocument?> UnlockAsync(byte[] data, string name, MainWindow window)
+    internal static async Task<PdfDocument?> UnlockAsync(byte[] data, string name, Window? window)
     {
         string? password = null;
         string message = "이 PDF를 열려면 암호를 입력하세요.";
@@ -179,9 +191,25 @@ public sealed class WindowManager(AppSettings settings)
         CommandManager.InvalidateRequerySuggested();
     }
 
-    public async Task SaveAsAsync(MainWindow window, DocumentViewModel tab)
+    /// <summary>새 문서는 저장할 곳을 고르게 하고, 편집한 파일은 원본을 덮어쓸지 묻는다.</summary>
+    public async Task SaveAsync(MainWindow window, DocumentViewModel tab)
     {
-        if (!tab.HasDocument || tab.IsSaving) return;
+        if (!tab.CanSave) return;
+        if (tab.FilePath is not { } path)
+        {
+            await SaveAsAsync(window, tab);
+            return;
+        }
+        int? choice = MessageWindow.Ask(window, "편집된 내용이 있습니다",
+            $"원본 파일을 보존하려면 새 이름으로 저장하세요.\n“{tab.Name}”", "새 이름으로 저장…", "원본에 덮어쓰기");
+        if (choice == 0) await SaveAsAsync(window, tab);
+        else if (choice == 1) await WriteAsync(window, tab, path);
+    }
+
+    /// <summary>저장할 이름을 물어 저장한다. 저장했으면 true.</summary>
+    public async Task<bool> SaveAsAsync(MainWindow window, DocumentViewModel tab)
+    {
+        if (!tab.HasDocument || tab.IsBusy) return false;
         var dialog = new SaveFileDialog
         {
             Filter = Filter,
@@ -192,23 +220,30 @@ public sealed class WindowManager(AppSettings settings)
             InitialDirectory = Path.GetDirectoryName(tab.FilePath)
                 ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
-        if (dialog.ShowDialog(window) != true) return;
+        if (dialog.ShowDialog(window) != true) return false;
 
         string path = dialog.FileName;
         if (FindOpen(path) is { } open && open.Tab != tab)
         {
             ShowError(window, $"“{Path.GetFileName(path)}” 파일이 다른 탭에 열려 있어 저장하지 않았습니다.\n"
                 + "다른 이름으로 저장하거나 그 탭을 닫은 뒤 다시 시도하세요.");
-            return;
+            return false;
         }
+        return await WriteAsync(window, tab, path);
+    }
+
+    private async Task<bool> WriteAsync(MainWindow window, DocumentViewModel tab, string path)
+    {
         try
         {
             await tab.SaveAsync(path);
             Settings.AddRecentFile(path);
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or EditException)
         {
             ShowError(window, $"저장하지 못했습니다.\n{ex.Message}");
+            return false;
         }
         finally
         {
@@ -216,10 +251,5 @@ public sealed class WindowManager(AppSettings settings)
         }
     }
 
-    private static void ShowError(Window owner, string message)
-    {
-        // 닫힌 창은 메시지 창의 소유자가 될 수 없다.
-        if (owner.IsVisible) MessageBox.Show(owner, message, "PDF 편집기", MessageBoxButton.OK, MessageBoxImage.Warning);
-        else MessageBox.Show(message, "PDF 편집기", MessageBoxButton.OK, MessageBoxImage.Warning);
-    }
+    private static void ShowError(Window owner, string message) => MessageWindow.ShowError(owner, message);
 }

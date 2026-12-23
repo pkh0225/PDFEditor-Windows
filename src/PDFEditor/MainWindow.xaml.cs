@@ -16,6 +16,9 @@ public partial class MainWindow : Window
 {
     private readonly WindowManager _manager;
     private readonly Dictionary<DocumentViewModel, DocumentView> _views = [];
+    /// <summary>편집 내용을 버릴지 묻는 중인가. 그동안 다시 닫기를 눌러도 창이 두 번 뜨지 않게 한다.</summary>
+    private bool _isClosing;
+    private bool _isDiscardConfirmed;
 
     public MainWindow(WindowManager manager, DocumentViewModel firstTab, DocumentView? firstView = null)
     {
@@ -49,13 +52,21 @@ public partial class MainWindow : Window
         });
         Bind(AppCommands.NewWindow, () => _manager.CreateWindow().Show());
         BindAsync(AppCommands.Open, () => _manager.OpenWithDialogAsync(this));
-        Bind(AppCommands.CloseTab, () => CloseTab(SelectedTab));
-        BindAsync(AppCommands.Save, SaveAsAsync, () => SelectedTab?.CanSave == true);
-        BindAsync(AppCommands.SaveAs, SaveAsAsync, () => SelectedTab is { HasDocument: true, IsSaving: false });
-        Bind(AppCommands.Exit, () =>
+        BindAsync(AppCommands.CloseTab, () => CloseTabAsync(SelectedTab));
+        BindAsync(AppCommands.Save, () => SelectedTab is { } tab ? _manager.SaveAsync(this, tab) : Task.CompletedTask, () => SelectedTab?.CanSave == true);
+        BindAsync(AppCommands.SaveAs, () => SelectedTab is { } tab ? _manager.SaveAsAsync(this, tab) : Task.CompletedTask,
+            () => SelectedTab is { HasDocument: true, IsBusy: false });
+        BindAsync(AppCommands.Exit, async () =>
         {
-            foreach (var window in Application.Current.Windows.OfType<MainWindow>().ToArray()) window.Close();
+            foreach (var window in Application.Current.Windows.OfType<MainWindow>().ToArray())
+            {
+                // 한 창에서 취소하면 나머지 창도 닫지 않는다.
+                if (!await window.TryCloseAsync()) return;
+            }
         });
+        Bind(ApplicationCommands.Undo, () => SelectedTab?.Undo(), () => SelectedTab?.CanUndo == true);
+        Bind(ApplicationCommands.Redo, () => SelectedTab?.Redo(), () => SelectedTab?.CanRedo == true);
+        InputBindings.Add(new KeyBinding(ApplicationCommands.Redo, Key.Z, ModifierKeys.Control | ModifierKeys.Shift));
         Bind(AppCommands.ZoomIn, () => ActiveViewer?.ZoomIn(), HasViewer);
         Bind(AppCommands.ZoomOut, () => ActiveViewer?.ZoomOut(), HasViewer);
         Bind(AppCommands.ActualSize, () => ActiveViewer?.ZoomTo(1), HasViewer);
@@ -75,13 +86,11 @@ public partial class MainWindow : Window
     private void BindAsync(ICommand command, Func<Task> execute, Func<bool>? canExecute = null) =>
         CommandBindings.Add(new CommandBinding(command, async (_, _) => await execute(), (_, e) => e.CanExecute = canExecute?.Invoke() ?? true));
 
-    private Task SaveAsAsync() => SelectedTab is { } tab ? _manager.SaveAsAsync(this, tab) : Task.CompletedTask;
-
     // ---- 탭 ----
 
     public void AddTab(DocumentViewModel tab, DocumentView? view = null)
     {
-        _views[tab] = view ?? new DocumentView(tab);
+        _views[tab] = view ?? new DocumentView(tab, _manager);
         Tabs.Add(tab);
     }
 
@@ -95,15 +104,16 @@ public partial class MainWindow : Window
         _views.Remove(tab);
     }
 
-    private void CloseTab(DocumentViewModel? tab)
+    private async Task CloseTabAsync(DocumentViewModel? tab)
     {
         // 저장이 끝나기 전에 닫으면 파일을 만들 수 없다.
-        if (tab is null || tab.IsSaving) return;
+        if (tab is null || tab.IsBusy || _isClosing) return;
         if (Tabs.Count == 1)
         {
             Close();
             return;
         }
+        if (!await ConfirmDiscardAsync(tab) || !Tabs.Contains(tab)) return;
         RemoveTab(tab);
         tab.Dispose();
     }
@@ -131,16 +141,22 @@ public partial class MainWindow : Window
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private void OnTabMouseDown(object sender, MouseButtonEventArgs e)
+    /// <summary>끌고 온 페이지를 다른 탭의 문서에 놓을 수 있도록, 탭 위로 오면 그 탭을 연다.</summary>
+    private void OnTabDragEnter(object sender, DragEventArgs e)
+    {
+        if (DocumentView.PageDrag.From(e) is not null && sender is FrameworkElement { DataContext: DocumentViewModel tab }) SelectedTab = tab;
+    }
+
+    private async void OnTabMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Middle || sender is not FrameworkElement { DataContext: DocumentViewModel tab }) return;
         e.Handled = true;
-        CloseTab(tab);
+        await CloseTabAsync(tab);
     }
 
-    private void OnTabCloseClick(object sender, RoutedEventArgs e)
+    private async void OnTabCloseClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: DocumentViewModel tab }) CloseTab(tab);
+        if (sender is FrameworkElement { DataContext: DocumentViewModel tab }) await CloseTabAsync(tab);
     }
 
     // ---- 메뉴 ----
@@ -197,11 +213,57 @@ public partial class MainWindow : Window
         await _manager.OpenAllAsync(DroppedPdfs(e), this);
     }
 
+    /// <summary>저장하지 않은 편집이 있으면 확인을 받는다. 계속 진행해도 되면 true.</summary>
+    private async Task<bool> ConfirmDiscardAsync(DocumentViewModel tab)
+    {
+        if (!tab.IsEdited) return true;
+        SelectedTab = tab;
+        return MessageWindow.Ask(this, "저장하지 않은 편집 내용이 있습니다",
+            $"저장하지 않고 계속하면 편집한 내용이 사라집니다.\n“{tab.Name}”", "새 이름으로 저장…", "저장 안 함") switch
+        {
+            0 => await _manager.SaveAsAsync(this, tab),
+            1 => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>편집한 탭마다 확인을 받고 창을 닫는다. 취소하면 false.</summary>
+    private async Task<bool> TryCloseAsync()
+    {
+        if (_isClosing || Tabs.Any(tab => tab.IsBusy)) return false;
+        _isClosing = true;
+        try
+        {
+            foreach (var tab in Tabs.ToArray())
+            {
+                if (!await ConfirmDiscardAsync(tab)) return false;
+            }
+        }
+        finally
+        {
+            _isClosing = false;
+        }
+        _isDiscardConfirmed = true;
+        Close();
+        return true;
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if (Tabs.Any(tab => tab.IsSaving)) e.Cancel = true;
         if (e.Cancel) return;
+        if (Tabs.Any(tab => tab.IsBusy) || _isClosing)
+        {
+            e.Cancel = true;
+            return;
+        }
+        if (!_isDiscardConfirmed && Tabs.Any(tab => tab.IsEdited))
+        {
+            // 저장은 비동기로 하므로 일단 닫기를 멈추고, 확인이 끝나면 다시 닫는다.
+            e.Cancel = true;
+            Dispatcher.InvokeAsync(TryCloseAsync);
+            return;
+        }
         var bounds = RestoreBounds;
         if (bounds.IsEmpty) return;
         _manager.Settings.Window = new WindowPlacement(

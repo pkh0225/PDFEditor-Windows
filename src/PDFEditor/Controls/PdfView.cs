@@ -45,10 +45,10 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
 
     private sealed record Request(int FullWidth, int FullHeight, Int32Rect Region, CancellationTokenSource Cancellation);
 
-    private readonly Dictionary<int, Rendered> _rendered = [];
-    private readonly Dictionary<int, Request> _requests = [];
+    private readonly Dictionary<PageContent, Rendered> _rendered = [];
+    private readonly Dictionary<PageContent, Request> _requests = [];
     private readonly DispatcherTimer _refitTimer;
-    private PdfDocument? _document;
+    private IReadOnlyList<PageContent> _pages = [];
     private double[] _tops = [];
     private Size _extent;
     private Size _viewport;
@@ -82,15 +82,16 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
     public event EventHandler? CurrentPageChanged;
 
     /// <summary>페이지를 다 그리기 전에 대신 보여 줄 작은 그림을 찾는다.</summary>
-    public Func<int, ImageSource?>? PlaceholderProvider { get; set; }
+    public Func<PageContent, ImageSource?>? PlaceholderProvider { get; set; }
 
-    public PdfDocument? Document
+    /// <summary>보여 줄 페이지들. 새로 지정하면 첫 페이지를 창 너비에 맞춰 보여 준다.</summary>
+    public IReadOnlyList<PageContent> Pages
     {
-        get => _document;
+        get => _pages;
         set
         {
-            if (ReferenceEquals(_document, value)) return;
-            _document = value;
+            ArgumentNullException.ThrowIfNull(value);
+            _pages = value;
             ReleaseImages();
             _offset = default;
             _fittedPage = -1;
@@ -102,6 +103,25 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
             InvalidateVisual();
             ScrollOwner?.InvalidateScrollInfo();
         }
+    }
+
+    /// <summary>
+    /// 편집한 페이지 목록으로 바꾼다. 배율은 유지한다. <paramref name="isMoving"/>이면 <paramref name="current"/> 페이지의
+    /// 맨 위로 옮기고, 아니면 그 페이지에서 보던 자리를 유지한다. <see cref="CurrentPageChanged"/>는 발생하지 않는다.
+    /// </summary>
+    public void Update(IReadOnlyList<PageContent> pages, int current, bool isMoving)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+        double inside = CurrentPageIndex < _tops.Length ? _offset.Y - _tops[CurrentPageIndex] : 0;
+        _pages = pages;
+        CurrentPageIndex = Math.Clamp(current, 0, Math.Max(pages.Count - 1, 0));
+        _fittedPage = -1;
+        Relayout();
+        if (pages.Count > 0) ScrollTo(_offset.X, _tops[CurrentPageIndex] + (isMoving ? -Gap : inside));
+        if (IsFitToWidth) ApplyFit();
+        InvalidateVisual();
+        UpdateRenders();
+        ScrollOwner?.InvalidateScrollInfo();
     }
 
     public int CurrentPageIndex { get; private set; }
@@ -122,7 +142,7 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
         set => SetValue(PageBorderBrushProperty, value);
     }
 
-    private int PageCount => _document?.PageCount ?? 0;
+    private int PageCount => _pages.Count;
 
     // ---- 이동과 확대/축소 ----
 
@@ -160,14 +180,14 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
     private void ApplyFit()
     {
         double available = _viewport.Width - Gap * 2;
-        if (_document is not { } document || available <= 0) return;
-        int page = Math.Min(CurrentPageIndex, document.PageCount - 1);
+        if (PageCount == 0 || available <= 0) return;
+        int page = Math.Min(CurrentPageIndex, PageCount - 1);
         _fittedPage = page;
         _fittedViewportWidth = _viewport.Width;
         // 페이지의 맨 위가 보이면 그 자리를, 아니면 화면 맨 위를 고정한다.
         double top = _tops[page] - _offset.Y;
         double anchor = top >= 0 && top < _viewport.Height ? top : 0;
-        SetScale(available / (document.PageSizes[page].Width * PointToDip), new Point(_viewport.Width / 2, anchor));
+        SetScale(available / (_pages[page].Size.Width * PointToDip), new Point(_viewport.Width / 2, anchor));
         // 더 넓은 페이지가 섞여 있으면 전체 너비가 창보다 크다. 모든 페이지가 가운데 정렬이므로 가운데를 보여 준다.
         ScrollTo(MaximumOffset.X / 2, _offset.Y);
     }
@@ -230,9 +250,8 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
 
     private (int Width, int Height) PixelSize(int page)
     {
-        if (_document is not { } document) return (1, 1);
         double factor = PointToDip * _scale * _dpi;
-        var size = document.PageSizes[page];
+        var size = _pages[page].Size;
         return (Math.Max((int)Math.Round(size.Width * factor), 1), Math.Max((int)Math.Round(size.Height * factor), 1));
     }
 
@@ -334,9 +353,9 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
             var outline = rect;
             outline.Inflate(0.5 / _dpi, 0.5 / _dpi);
             drawingContext.DrawRectangle(Brushes.White, border, outline);
-            bool hasImage = _rendered.TryGetValue(page, out var rendered);
+            bool hasImage = _rendered.TryGetValue(_pages[page], out var rendered);
             if ((!hasImage || rendered.Region.Width < rendered.FullWidth || rendered.Region.Height < rendered.FullHeight)
-                && PlaceholderProvider?.Invoke(page) is { } placeholder)
+                && PlaceholderProvider?.Invoke(_pages[page]) is { } placeholder)
             {
                 drawingContext.DrawImage(placeholder, rect);
             }
@@ -362,8 +381,9 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
         if (PageCount == 0 || !IsLoaded || _viewport.Width <= 0 || _viewport.Height <= 0) return;
         int first = PageAt(_offset.Y);
         int last = PageAt(_offset.Y + _viewport.Height);
-        foreach (int page in _rendered.Keys.Where(page => page < first - 1 || page > last + 1).ToArray()) _rendered.Remove(page);
-        foreach (int page in _requests.Keys.Where(page => page < first - 1 || page > last + 1).ToArray()) CancelRequest(page);
+        var nearby = _pages.Skip(first - 1).Take(last - Math.Max(first - 1, 0) + 2).ToHashSet();
+        foreach (var page in _rendered.Keys.Where(page => !nearby.Contains(page)).ToArray()) _rendered.Remove(page);
+        foreach (var page in _requests.Keys.Where(page => !nearby.Contains(page)).ToArray()) CancelRequest(page);
 
         for (int page = first; page <= last; page++) EnsureRendered(page, true);
         if (last + 1 < PageCount) EnsureRendered(last + 1, false);
@@ -372,7 +392,7 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
 
     private void EnsureRendered(int page, bool isVisible)
     {
-        if (_document is not { } document) return;
+        var content = _pages[page];
         var (width, height) = PixelSize(page);
         long pixels = (long)width * height;
         if (!isVisible && pixels > MaximumPrefetchPixels) return;
@@ -387,27 +407,27 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
             region = VisibleRegion(page, width, height, 0.5);
         }
 
-        if (_rendered.TryGetValue(page, out var rendered)
+        if (_rendered.TryGetValue(content, out var rendered)
             && rendered.FullWidth == width && rendered.FullHeight == height && Contains(rendered.Region, needed))
         {
-            CancelRequest(page);
+            CancelRequest(content);
             return;
         }
-        if (_requests.TryGetValue(page, out var pending)
+        if (_requests.TryGetValue(content, out var pending)
             && pending.FullWidth == width && pending.FullHeight == height && Contains(pending.Region, needed)) return;
 
-        CancelRequest(page);
+        CancelRequest(content);
         var request = new Request(width, height, region, new CancellationTokenSource());
-        _requests[page] = request;
-        _ = RenderAsync(document, page, request);
+        _requests[content] = request;
+        _ = RenderAsync(content, request);
     }
 
-    private async Task RenderAsync(PdfDocument document, int page, Request request)
+    private async Task RenderAsync(PageContent page, Request request)
     {
         try
         {
-            var image = await document.RenderAsync(
-                page, request.FullWidth, request.FullHeight, request.Region, request.Cancellation.Token);
+            var image = await page.RenderAsync(
+                request.FullWidth, request.FullHeight, request.Region, request.Cancellation.Token);
             if (image is null || request.Cancellation.IsCancellationRequested) return;
             _rendered[page] = new Rendered(image, request.FullWidth, request.FullHeight, request.Region);
             InvalidateVisual();
@@ -423,7 +443,7 @@ public sealed class PdfView : FrameworkElement, IScrollInfo
         }
     }
 
-    private void CancelRequest(int page)
+    private void CancelRequest(PageContent page)
     {
         if (_requests.Remove(page, out var request)) request.Cancellation.Cancel();
     }

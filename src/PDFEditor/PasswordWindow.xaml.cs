@@ -13,10 +13,10 @@ public partial class PasswordWindow : Window
     }
 
     /// <summary>입력한 암호. 취소하면 null.</summary>
-    public static string? Ask(Window owner, string heading, string message)
+    public static string? Ask(Window? owner, string heading, string message)
     {
         var window = new PasswordWindow(heading, message);
-        if (owner.IsVisible) window.Owner = owner;
+        if (owner is { IsVisible: true }) window.Owner = owner;
         return window.ShowDialog() == true ? window.Input.Password : null;
     }
 

@@ -1,7 +1,7 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
-using System.Windows;
 using PDFEditor.Pdfium;
 using PDFEditor.Services;
 
@@ -23,21 +23,33 @@ public abstract class ObservableObject : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-/// <summary>썸네일 목록의 한 페이지.</summary>
-public sealed class PageItem(DocumentViewModel owner, int index, Size size) : ObservableObject
+/// <summary>썸네일 목록의 한 페이지. 내용이 바뀌거나 자리를 옮겨도 같은 객체를 유지한다.</summary>
+public sealed class PageItem(PageContent content) : ObservableObject
 {
+    private PageContent _content = content;
+    private int _index;
     private bool _isCurrent;
 
-    public DocumentViewModel Owner { get; } = owner;
+    public PageContent Content
+    {
+        get => _content;
+        internal set => Set(ref _content, value);
+    }
 
     /// <summary>0부터 시작하는 위치.</summary>
-    public int Index { get; } = index;
+    public int Index
+    {
+        get => _index;
+        internal set
+        {
+            if (!Set(ref _index, value)) return;
+            Notify(nameof(Number));
+            Notify(nameof(AccessibleName));
+        }
+    }
 
     /// <summary>화면에 표시할 1부터 시작하는 번호.</summary>
     public int Number => Index + 1;
-
-    /// <summary>보이는 방향의 크기(pt).</summary>
-    public Size Size { get; } = size;
 
     /// <summary>지금 보고 있는 페이지인가.</summary>
     public bool IsCurrent
@@ -50,7 +62,7 @@ public sealed class PageItem(DocumentViewModel owner, int index, Size size) : Ob
 }
 
 /// <summary>탭 하나의 문서 상태. UI 스레드에서만 사용한다.</summary>
-public sealed class DocumentViewModel : ObservableObject, IDisposable
+public sealed partial class DocumentViewModel : ObservableObject, IDisposable
 {
     private const string UntitledName = "제목 없음.pdf";
 
@@ -58,21 +70,23 @@ public sealed class DocumentViewModel : ObservableObject, IDisposable
     private string? _filePath;
     private PageItem? _currentPage;
 
+    /// <summary>파일에서 연 원본. 편집해도 바뀌지 않고, 저장할 때 목차·양식·암호의 바탕이 된다.</summary>
     public PdfDocument? Document => _document;
 
     /// <summary>아직 저장하지 않은 새 문서는 null이다.</summary>
     public string? FilePath => _filePath;
 
-    public IReadOnlyList<PageItem> Pages { get; private set; } = [];
+    public ObservableCollection<PageItem> Pages { get; } = [];
 
-    internal ThumbnailCache Thumbnails { get; } = new();
+    public ThumbnailCache Thumbnails { get; } = new();
 
     public bool HasDocument => _document is not null;
 
-    /// <summary>저장 명령을 쓸 수 있는가. 편집 기능이 생기기 전까지는 새 문서만 해당한다.</summary>
-    public bool CanSave => HasDocument && _filePath is null && !IsSaving;
+    /// <summary>저장 명령을 쓸 수 있는가. 새 문서이거나 편집한 문서일 때다.</summary>
+    public bool CanSave => HasDocument && (_filePath is null || IsEdited) && !IsBusy;
 
-    public bool IsSaving { get; private set; }
+    /// <summary>저장하거나 페이지를 만드는 중인가. 그동안은 편집하거나 닫을 수 없다.</summary>
+    public bool IsBusy { get; private set; }
 
     /// <summary>탭과 창에 표시할 이름.</summary>
     public string Title
@@ -80,10 +94,12 @@ public sealed class DocumentViewModel : ObservableObject, IDisposable
         get
         {
             if (_document is null) return "새 탭";
-            string name = _filePath is null ? UntitledName : Path.GetFileName(_filePath);
-            return _document.IsEditingRestricted ? $"{name} — 편집 제한됨" : name;
+            return Name + (_document.IsEditingRestricted ? " — 편집 제한됨" : "") + (IsEdited ? " — 편집됨" : "");
         }
     }
+
+    /// <summary>상태 표시를 뺀 파일 이름.</summary>
+    public string Name => _filePath is null ? UntitledName : Path.GetFileName(_filePath);
 
     /// <summary>새 이름으로 저장할 때 제안할 파일 이름.</summary>
     public string SuggestedFileName =>
@@ -105,48 +121,71 @@ public sealed class DocumentViewModel : ObservableObject, IDisposable
     public void Load(PdfDocument document, string? filePath)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var previous = _document;
+        CurrentPage = null;
+        ReleaseDocuments();
         _document = document;
         _filePath = filePath;
-        Thumbnails.Clear();
-        Pages = [.. document.PageSizes.Select((size, index) => new PageItem(this, index, size))];
-        Notify(nameof(Pages));
+        for (int index = 0; index < document.PageCount; index++) Pages.Add(new PageItem(document.Pages[index]) { Index = index });
         CurrentPage = Pages[0];
         Notify(nameof(Document));
         Notify(nameof(HasDocument));
-        NotifyFile();
-        previous?.Dispose();
+        NotifyState();
     }
 
     /// <summary>문서를 파일에 저장하고, 이후 그 파일을 편집하는 상태로 바꾼다.</summary>
     public async Task SaveAsync(string path)
     {
-        if (IsSaving) throw new InvalidOperationException("이미 저장하는 중입니다.");
         var document = _document ?? throw new InvalidOperationException("저장할 문서가 없습니다.");
-        IsSaving = true;
-        try
+        await RunBusyAsync(async () =>
         {
-            byte[] data = await Task.Run(document.ToBytes);
+            PageContent[] pages = [.. Pages.Select(page => page.Content)];
+            var lastEdit = _undo.LastOrDefault();
+            byte[] data = await Task.Run(() => PdfDocument.Assemble(document, pages));
             await FileStore.WriteAtomicAsync(path, data);
             _filePath = path;
+            _savedEdit = lastEdit;
+        });
+    }
+
+    /// <summary>시간이 걸리는 작업을 한 번에 하나만 실행한다.</summary>
+    private async Task RunBusyAsync(Func<Task> work)
+    {
+        if (IsBusy) throw new EditException("이미 다른 작업을 하고 있습니다. 잠시 뒤 다시 시도하세요.");
+        IsBusy = true;
+        NotifyState();
+        try
+        {
+            await work();
         }
         finally
         {
-            IsSaving = false;
-            NotifyFile();
+            IsBusy = false;
+            NotifyState();
         }
     }
 
-    private void NotifyFile()
+    private void NotifyState()
     {
+        Notify(nameof(IsBusy));
         Notify(nameof(FilePath));
+        Notify(nameof(IsEdited));
         Notify(nameof(Title));
         Notify(nameof(CanSave));
+        Notify(nameof(CanUndo));
+        Notify(nameof(CanRedo));
     }
 
-    public void Dispose()
+    private void ReleaseDocuments()
     {
-        _document?.Dispose();
+        Pages.Clear();
         Thumbnails.Clear();
+        _undo.Clear();
+        _redo.Clear();
+        _savedEdit = null;
+        foreach (var added in _added) added.Dispose();
+        _added.Clear();
+        _document?.Dispose();
     }
+
+    public void Dispose() => ReleaseDocuments();
 }

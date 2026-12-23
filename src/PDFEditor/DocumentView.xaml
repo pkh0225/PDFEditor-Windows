@@ -28,14 +28,21 @@
                 <ColumnDefinition Width="*" MinWidth="300" />
             </Grid.ColumnDefinitions>
 
-            <ListBox x:Name="Thumbnails" AutomationProperties.Name="페이지 목록" Background="Transparent" BorderThickness="0"
+            <ListBox x:Name="Thumbnails" AllowDrop="True" AutomationProperties.Name="페이지 목록" Background="Transparent" BorderThickness="0"
                      HorizontalContentAlignment="Stretch" ItemsSource="{Binding Pages}"
+                     ContextMenuOpening="OnPagesContextMenuOpening" DragLeave="OnPagesDragLeave" DragOver="OnPagesDragOver" Drop="OnPagesDrop"
+                     KeyDown="OnPagesKeyDown" PreviewMouseLeftButtonDown="OnPagesMouseDown" PreviewMouseLeftButtonUp="OnPagesMouseUp"
+                     PreviewMouseMove="OnPagesMouseMove"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnThumbnailSelectionChanged"
                      SelectionMode="Extended" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling">
+                <ListBox.ContextMenu>
+                    <!-- 항목은 열 때마다 고른 페이지에 맞춰 채운다. -->
+                    <ContextMenu />
+                </ListBox.ContextMenu>
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-                        <Setter Property="ToolTip" Value="클릭해서 이동합니다. Ctrl+클릭으로 추가 선택, Shift+클릭으로 범위 선택합니다." />
+                        <Setter Property="ToolTip" Value="클릭해서 이동합니다. Ctrl+클릭으로 추가 선택, Shift+클릭으로 범위 선택, 우클릭으로 편집 메뉴를 엽니다. 끌어서 순서를 바꿉니다." />
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">
@@ -59,7 +66,7 @@
                     <DataTemplate>
                         <StackPanel>
                             <Border x:Name="Frame" HorizontalAlignment="Center" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1" Margin="2">
-                                <controls:ThumbnailImage Page="{Binding}" />
+                                <controls:ThumbnailImage Cache="{Binding DataContext.Thumbnails, RelativeSource={RelativeSource AncestorType=ListBox}}" Page="{Binding Content}" />
                             </Border>
                             <Border x:Name="Pill" Margin="0,4,0,0" Padding="8,1" HorizontalAlignment="Center" CornerRadius="9">
                                 <TextBlock x:Name="Number" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Number}" />
@@ -78,6 +85,8 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+
+            <Rectangle x:Name="DropLine" Height="3" VerticalAlignment="Top" Fill="{DynamicResource AccentFillColorDefaultBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
 
             <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" AutomationProperties.Name="페이지 목록 너비" Background="Transparent" />
 
@@ -107,6 +116,20 @@
                             </Style>
                         </Button.Style>
                     </Button>
+                    <Button Margin="18,0,0,0" AutomationProperties.Name="왼쪽 회전" Click="OnRotateLeft" Style="{StaticResource ToolButton}"
+                            ToolTip="현재 페이지 또는 선택한 페이지를 왼쪽으로 90° 돌립니다.">
+                        <TextBlock FontFamily="{StaticResource IconFont}" FontSize="14" RenderTransformOrigin="0.5,0.5" Text="&#xE7AD;">
+                            <TextBlock.RenderTransform>
+                                <ScaleTransform ScaleX="-1" />
+                            </TextBlock.RenderTransform>
+                        </TextBlock>
+                    </Button>
+                    <Button AutomationProperties.Name="오른쪽 회전" Click="OnRotateRight" Content="&#xE7AD;"
+                            Style="{StaticResource IconButton}" ToolTip="현재 페이지 또는 선택한 페이지를 오른쪽으로 90° 돌립니다." />
+                    <Button AutomationProperties.Name="페이지 자르기" Click="OnCrop" Content="&#xE7A8;"
+                            Style="{StaticResource IconButton}" ToolTip="페이지 자르기: 현재 페이지에서 표시할 영역을 고릅니다." />
+                    <Button AutomationProperties.Name="페이지 크기 변경" Click="OnResize" Content="&#xE9A6;"
+                            Style="{StaticResource IconButton}" ToolTip="페이지 크기 변경: 선택한 페이지의 용지 크기와 방향을 바꿉니다." />
                 </WrapPanel>
                 <ScrollViewer CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Auto" PanningMode="Both" VerticalScrollBarVisibility="Visible">
                     <controls:PdfView x:Name="Viewer" Background="{DynamicResource SolidBackgroundFillColorTertiaryBrush}"

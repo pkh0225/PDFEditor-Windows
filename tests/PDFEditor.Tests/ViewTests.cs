@@ -56,7 +56,7 @@ public sealed class ViewTests
     public void 처음에는_창_너비에_맞추고_창을_따라간다() => RunOnSta(() =>
     {
         using var document = MakeDocument((600, 800), (600, 800));
-        var view = new PdfView { Document = document };
+        var view = new PdfView { Pages = document.Pages };
         Resize(view, 824, 500);
         Assert.True(view.IsFitToWidth);
         // 600pt는 100%에서 800 DIP이고 좌우 여백은 12 DIP씩이다.
@@ -70,7 +70,7 @@ public sealed class ViewTests
     public void 더_넓은_페이지가_섞여도_현재_페이지를_가운데에_맞춘다() => RunOnSta(() =>
     {
         using var document = MakeDocument((600, 800), (1200, 800));
-        var view = new PdfView { Document = document };
+        var view = new PdfView { Pages = document.Pages };
         Resize(view, 824, 500);
         Assert.Equal(100, view.ZoomPercent);
         Assert.True(view.ExtentWidth > view.ViewportWidth);
@@ -84,7 +84,7 @@ public sealed class ViewTests
     public void 페이지로_이동하면_그_페이지가_현재_페이지다() => RunOnSta(() =>
     {
         using var document = MakeDocument((600, 800), (600, 100), (600, 100));
-        var view = new PdfView { Document = document };
+        var view = new PdfView { Pages = document.Pages };
         Resize(view, 824, 900);
         // 마지막 두 페이지는 짧아서 화면 맨 위까지 올라오지 못한다.
         view.GoToPage(1);
@@ -101,7 +101,7 @@ public sealed class ViewTests
     public void 확대해도_화면_가운데의_내용이_그대로_있다() => RunOnSta(() =>
     {
         using var document = MakeDocument((600, 800), (600, 800), (600, 800));
-        var view = new PdfView { Document = document };
+        var view = new PdfView { Pages = document.Pages };
         Resize(view, 824, 600);
         view.GoToPage(1);
         view.SetVerticalOffset(view.VerticalOffset + 300);
@@ -120,7 +120,7 @@ public sealed class ViewTests
     public void 배율은_정해진_단계와_범위_안에서_바뀐다() => RunOnSta(() =>
     {
         using var document = MakeDocument((600, 800));
-        var view = new PdfView { Document = document };
+        var view = new PdfView { Pages = document.Pages };
         Resize(view, 824, 600);
         view.ZoomIn();
         Assert.Equal(125, view.ZoomPercent);
@@ -138,15 +138,15 @@ public sealed class ViewTests
     {
         using var first = MakeDocument((600, 800), (600, 800));
         using var second = MakeDocument((300, 400));
-        var view = new PdfView { Document = first };
+        var view = new PdfView { Pages = first.Pages };
         Resize(view, 824, 600);
         view.GoToPage(1);
         view.ZoomTo(3);
-        view.Document = second;
+        view.Pages = second.Pages;
         Assert.Equal(0, view.CurrentPageIndex);
         Assert.Equal(0, view.VerticalOffset);
         Assert.Equal(200, view.ZoomPercent);
-        view.Document = null;
+        view.Pages = [];
         view.GoToPage(3);
         view.ZoomIn();
         Assert.Equal(0, view.ExtentHeight);
@@ -177,7 +177,7 @@ public sealed class ViewTests
             // 저장하지 못하면 원래 상태가 남는다.
             await Assert.ThrowsAnyAsync<IOException>(() => model.SaveAsync(Path.Combine(folder, "없는 폴더", "a.pdf")));
             Assert.Equal(path, model.FilePath);
-            Assert.False(model.IsSaving);
+            Assert.False(model.IsBusy);
         }
         finally
         {

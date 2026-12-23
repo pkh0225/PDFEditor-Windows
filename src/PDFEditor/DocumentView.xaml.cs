@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using PDFEditor.Controls;
 using PDFEditor.Documents;
+using PDFEditor.Pdfium;
 
 namespace PDFEditor;
 
@@ -14,16 +15,21 @@ public partial class DocumentView : UserControl
     private readonly DocumentViewModel _model;
     /// <summary>코드에서 목록 선택을 바꾸는 중인가. 그동안의 선택 알림으로 화면을 옮기지 않는다.</summary>
     private bool _isSyncingSelection;
+    private readonly WindowManager _manager;
+    /// <summary>고른 페이지들. 편집으로 목록이 바뀌는 동안에도 유지된다.</summary>
+    private HashSet<PageItem> _selection = [];
 
-    public DocumentView(DocumentViewModel model)
+    public DocumentView(DocumentViewModel model, WindowManager manager)
     {
         InitializeComponent();
         _model = model;
+        _manager = manager;
         DataContext = model;
         Viewer.PlaceholderProvider = page => model.Thumbnails.Find(page);
         Viewer.CurrentPageChanged += OnCurrentPageChanged;
         // 화면과 모델의 수명이 같으므로 구독을 따로 해제하지 않는다.
         model.PropertyChanged += OnModelPropertyChanged;
+        model.PagesChanged += OnPagesChanged;
         DependencyPropertyDescriptor.FromProperty(PdfView.ZoomPercentProperty, typeof(PdfView))
             .AddValueChanged(Viewer, (_, _) => ShowZoom());
         ShowDocument();
@@ -41,11 +47,41 @@ public partial class DocumentView : UserControl
     {
         EmptyState.Visibility = _model.HasDocument ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = _model.HasDocument ? Visibility.Visible : Visibility.Collapsed;
-        Viewer.Document = _model.Document;
+        Viewer.Pages = PageContents();
         SelectOnly(_model.CurrentPage);
         ShowPageNumber();
         ShowZoom();
         if (_model.HasDocument) Dispatcher.InvokeAsync(Viewer.Focus, System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    private PageContent[] PageContents() => [.. _model.Pages.Select(page => page.Content)];
+
+    private void OnPagesChanged(PagesChange change)
+    {
+        Viewer.Update(PageContents(), _model.CurrentPage?.Index ?? 0, change.Focus is not null);
+        var pages = _model.Pages.ToHashSet();
+        PageItem[] selection = [.. (change.Selection ?? [.. _selection]).Where(pages.Contains)];
+        if (selection.Length == 0 && _model.CurrentPage is { } current) selection = [current];
+        Select(selection);
+        if ((change.Focus ?? selection.FirstOrDefault()) is { } shown) Thumbnails.ScrollIntoView(shown);
+        ShowPageNumber();
+        ShowZoom();
+    }
+
+    private void Select(IReadOnlyCollection<PageItem> pages)
+    {
+        _isSyncingSelection = true;
+        if (pages.Count == _model.Pages.Count)
+        {
+            Thumbnails.SelectAll();
+        }
+        else
+        {
+            Thumbnails.UnselectAll();
+            foreach (var page in pages) Thumbnails.SelectedItems.Add(page);
+        }
+        _isSyncingSelection = false;
+        _selection = [.. pages];
     }
 
     private void ShowPageNumber() =>
@@ -58,6 +94,7 @@ public partial class DocumentView : UserControl
         _isSyncingSelection = true;
         Thumbnails.SelectedItem = page;
         _isSyncingSelection = false;
+        _selection = page is null ? [] : [page];
         if (page is not null) Thumbnails.ScrollIntoView(page);
     }
 
@@ -73,12 +110,13 @@ public partial class DocumentView : UserControl
 
     private void OnThumbnailSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_isSyncingSelection || !_model.HasDocument) return;
+        if (_isSyncingSelection || _model.IsUpdatingPages || !_model.HasDocument) return;
         if (Thumbnails.SelectedItems.Count == 0)
         {
             SelectOnly(_model.CurrentPage);
             return;
         }
+        _selection = [.. Thumbnails.SelectedItems.OfType<PageItem>()];
         // 새로 누른 페이지가 하나면 그 페이지로, 아니면 보던 페이지가 선택에 남아 있을 때 그대로 둔다.
         PageItem? target;
         if (e.AddedItems.Count == 1) target = e.AddedItems[0] as PageItem;

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PDFEditor.Documents;
+using PDFEditor.Pdfium;
 
 namespace PDFEditor.Controls;
 
@@ -12,9 +13,13 @@ public sealed class ThumbnailImage : FrameworkElement
     private static readonly Size MaximumSize = new(420, 180);
 
     public static readonly DependencyProperty PageProperty = DependencyProperty.Register(
-        nameof(Page), typeof(PageItem), typeof(ThumbnailImage),
+        nameof(Page), typeof(PageContent), typeof(ThumbnailImage),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender,
             static (sender, _) => ((ThumbnailImage)sender).Reload()));
+
+    public static readonly DependencyProperty CacheProperty = DependencyProperty.Register(
+        nameof(Cache), typeof(ThumbnailCache), typeof(ThumbnailImage),
+        new PropertyMetadata(null, static (sender, _) => ((ThumbnailImage)sender).Reload()));
 
     private BitmapSource? _image;
     private CancellationTokenSource? _request;
@@ -26,10 +31,17 @@ public sealed class ThumbnailImage : FrameworkElement
         Unloaded += (_, _) => Release();
     }
 
-    public PageItem? Page
+    public PageContent? Page
     {
-        get => (PageItem?)GetValue(PageProperty);
+        get => (PageContent?)GetValue(PageProperty);
         set => SetValue(PageProperty, value);
+    }
+
+    /// <summary>그린 그림을 보관할 곳. 같은 문서의 썸네일이 함께 쓴다.</summary>
+    public ThumbnailCache? Cache
+    {
+        get => (ThumbnailCache?)GetValue(CacheProperty);
+        set => SetValue(CacheProperty, value);
     }
 
     private static Size Fit(Size page, Size box)
@@ -55,7 +67,7 @@ public sealed class ThumbnailImage : FrameworkElement
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
-        Page?.Owner.Thumbnails.Clear();
+        Cache?.Clear();
         Reload();
     }
 
@@ -71,9 +83,8 @@ public sealed class ThumbnailImage : FrameworkElement
         // 목록이 행을 재사용하므로 이전 페이지의 그림과 요청을 먼저 버린다.
         Release();
         InvalidateVisual();
-        if (!IsLoaded || Page is not { Owner.Document: { } document } page) return;
-        var cache = page.Owner.Thumbnails;
-        if (cache.Find(page.Index) is { } cached)
+        if (!IsLoaded || Page is not { } page || Cache is not { } cache) return;
+        if (cache.Find(page) is { } cached)
         {
             _image = cached;
             return;
@@ -87,9 +98,9 @@ public sealed class ThumbnailImage : FrameworkElement
             var size = Fit(page.Size, MaximumSize);
             int width = Math.Max((int)Math.Round(size.Width * dpi), 1);
             int height = Math.Max((int)Math.Round(size.Height * dpi), 1);
-            var image = await document.RenderAsync(page.Index, width, height, new Int32Rect(0, 0, width, height), request.Token);
+            var image = await page.RenderAsync(width, height, new Int32Rect(0, 0, width, height), request.Token);
             if (image is null || request.IsCancellationRequested) return;
-            cache.Add(page.Index, image);
+            cache.Add(page, image);
             _image = image;
             InvalidateVisual();
         }

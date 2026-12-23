@@ -22,6 +22,10 @@
                 <Separator />
                 <MenuItem Command="{x:Static app:AppCommands.Exit}" />
             </MenuItem>
+            <MenuItem Header="편집(_E)">
+                <MenuItem Command="Undo" Header="실행 취소" />
+                <MenuItem Command="Redo" Header="다시 실행" />
+            </MenuItem>
             <MenuItem Header="보기(_V)" SubmenuOpened="OnViewMenuOpened">
                 <MenuItem Command="{x:Static app:AppCommands.ZoomIn}" />
                 <MenuItem Command="{x:Static app:AppCommands.ZoomOut}" />
@@ -49,6 +53,8 @@
                     <TextBlock Margin="6,0,0,0" Text="열기" />
                 </StackPanel>
             </Button>
+            <Button Margin="8,0,0,0" AutomationProperties.Name="실행 취소" Command="Undo" Content="&#xE7A7;" Style="{StaticResource IconButton}" ToolTip="실행 취소 (Ctrl+Z)" />
+            <Button AutomationProperties.Name="다시 실행" Command="Redo" Content="&#xE7A6;" Style="{StaticResource IconButton}" ToolTip="다시 실행 (Ctrl+Y)" />
             <Button AutomationProperties.Name="저장" Command="{x:Static app:AppCommands.Save}" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" ToolTip="문서를 저장합니다. (Ctrl+S)">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE74E;" />
@@ -71,6 +77,8 @@
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                        <Setter Property="AllowDrop" Value="True" />
+                        <EventSetter Event="DragEnter" Handler="OnTabDragEnter" />
                         <EventSetter Event="MouseDown" Handler="OnTabMouseDown" />
                         <Setter Property="Template">
                             <Setter.Value>

@@ -1,0 +1,87 @@
+<Window x:Class="PDFEditor.PagePickerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:PDFEditor.Controls"
+        x:Name="Self" Title="페이지 선택" Width="640" Height="580" MinWidth="400" MinHeight="360"
+        ShowInTaskbar="False" UseLayoutRounding="True" WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="24">
+        <TextBlock DockPanel.Dock="Top" FontSize="18" FontWeight="SemiBold" Text="추가할 페이지를 선택하세요" />
+        <TextBlock x:Name="Description" Margin="0,8,0,12" DockPanel.Dock="Top" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+        <DockPanel Margin="0,0,0,8" DockPanel.Dock="Top" LastChildFill="False">
+            <TextBlock x:Name="CountText" VerticalAlignment="Center" />
+            <Button x:Name="ClearButton" Margin="8,0,0,0" Click="OnClear" Content="전체 해제" DockPanel.Dock="Right" />
+            <Button x:Name="AllButton" Click="OnSelectAll" Content="전체 선택" DockPanel.Dock="Right" />
+        </DockPanel>
+        <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" DockPanel.Dock="Bottom" Orientation="Horizontal">
+            <Button x:Name="AddButton" MinWidth="88" Click="OnAdd" Content="추가" IsDefault="True" />
+            <Button MinWidth="88" Margin="8,0,0,0" Content="취소" IsCancel="True" />
+        </StackPanel>
+        <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4">
+            <!-- 페이지가 많아도 보이는 줄만 만들도록 네 장씩 한 줄로 묶는다. -->
+            <ItemsControl x:Name="Rows" Focusable="False" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling">
+                <ItemsControl.Template>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer Padding="8" CanContentScroll="True" Focusable="False" VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ItemsControl.Template>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <ItemsControl Focusable="False" ItemsSource="{Binding}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="4" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Margin="6" HorizontalAlignment="Center" AutomationProperties.Name="{Binding Name}" IsChecked="{Binding IsChosen}">
+                                        <CheckBox.Template>
+                                            <ControlTemplate TargetType="CheckBox">
+                                                <Border x:Name="Frame" Width="120" Padding="6" Background="Transparent" BorderBrush="Transparent"
+                                                        BorderThickness="2" CornerRadius="6">
+                                                    <Grid>
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="130" />
+                                                            <RowDefinition Height="Auto" />
+                                                        </Grid.RowDefinitions>
+                                                        <Viewbox x:Name="Picture" Opacity="0.45" StretchDirection="DownOnly">
+                                                            <Border BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1">
+                                                                <controls:ThumbnailImage Cache="{Binding Thumbnails, ElementName=Self}" Page="{Binding Page}" />
+                                                            </Border>
+                                                        </Viewbox>
+                                                        <TextBlock x:Name="Check" HorizontalAlignment="Right" VerticalAlignment="Top" FontFamily="{StaticResource IconFont}"
+                                                                   FontSize="18" Foreground="{DynamicResource AccentFillColorDefaultBrush}" Text="&#xEC61;" Visibility="Hidden" />
+                                                        <TextBlock Grid.Row="1" Margin="0,4,0,0" HorizontalAlignment="Center" FontSize="12"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Number}" />
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                                        <Setter TargetName="Picture" Property="Opacity" Value="1" />
+                                                        <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Frame" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </CheckBox.Template>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+    </DockPanel>
+</Window>

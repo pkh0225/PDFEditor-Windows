@@ -124,4 +124,113 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial int FPDF_SaveAsCopy(nint document, FileWrite* writer, uint flags);
+
+    // ---- 페이지 편집 ----
+
+    /// <summary>픽셀당 3바이트 BGR. (FPDFBitmap_BGR)</summary>
+    internal const int BitmapBgr = 2;
+    /// <summary>픽셀당 4바이트 BGRA. (FPDFBitmap_BGRA)</summary>
+    internal const int BitmapBgra = 4;
+
+    /// <summary>FS_RECTF. 필드 순서가 왼쪽, 위, 오른쪽, 아래다.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RectF
+    {
+        public float Left;
+        public float Top;
+        public float Right;
+        public float Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Matrix
+    {
+        public float A;
+        public float B;
+        public float C;
+        public float D;
+        public float E;
+        public float F;
+    }
+
+    /// <summary>FPDF_FILEACCESS. 메모리에 있는 데이터를 읽게 한다.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct FileAccess
+    {
+        public uint Length;
+        public delegate* unmanaged[Cdecl]<void*, uint, byte*, uint, int> GetBlock;
+        public void* Parameter;
+    }
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDF_ImportPagesByIndex(nint target, nint source, int* indices, uint count, int insertAt);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDF_MovePages(nint document, int* indices, uint count, int destination);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void FPDFPage_Delete(nint document, int index);
+
+    /// <summary>시계 방향으로 90°씩 돌린 횟수(0~3).</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPage_GetRotation(nint page);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void FPDFPage_SetRotation(nint page, int rotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void FPDFPage_SetMediaBox(nint page, float left, float bottom, float right, float top);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void FPDFPage_SetCropBox(nint page, float left, float bottom, float right, float top);
+
+    /// <summary>용지 영역과 표시 영역이 겹치는 부분. 상위 노드에서 물려받은 값도 반영된다.</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDF_GetPageBoundingBox(nint page, RectF* box);
+
+    /// <summary>주석과 양식을 페이지 내용으로 합친다. 0이면 실패다.</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPage_Flatten(nint page, int usage);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPage_TransFormWithClip(nint page, Matrix* matrix, RectF* clip);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPage_GenerateContent(nint page);
+
+    /// <summary>성공하든 실패하든 개체의 소유권이 넘어간다.</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPage_InsertObject(nint page, nint pageObject);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFPageObj_NewImageObj(nint document);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void FPDFPageObj_Destroy(nint pageObject);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFImageObj_LoadJpegFileInline(nint* pages, int count, nint image, FileAccess* file);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFImageObj_SetBitmap(nint* pages, int count, nint image, nint bitmap);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFImageObj_SetMatrix(nint image, double a, double b, double c, double d, double e, double f);
 }

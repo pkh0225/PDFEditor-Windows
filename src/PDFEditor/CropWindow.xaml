@@ -1,0 +1,25 @@
+<Window x:Class="PDFEditor.CropWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="페이지 자르기" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" UseLayoutRounding="True" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="24">
+        <TextBlock FontSize="18" FontWeight="SemiBold" Text="페이지 자르기" />
+        <TextBlock Margin="0,8,0,14" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="미리보기에서 남길 영역을 드래그하세요. 페이지 내용은 삭제되지 않습니다." TextWrapping="Wrap" />
+        <Border HorizontalAlignment="Center" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1">
+            <Grid x:Name="Preview" AutomationProperties.Name="자를 영역 미리보기" Background="White" Cursor="Cross"
+                  LostMouseCapture="OnDragEnded" MouseLeftButtonDown="OnDragStarted" MouseLeftButtonUp="OnDragEnded" MouseMove="OnDragged">
+                <Image x:Name="Picture" RenderOptions.BitmapScalingMode="HighQuality" Stretch="Fill" />
+                <Path x:Name="Shade" Fill="#66000000" />
+                <Path x:Name="Frame" Stroke="{DynamicResource AccentFillColorDefaultBrush}" StrokeThickness="2" />
+            </Grid>
+        </Border>
+        <DockPanel Margin="0,20,0,0" LastChildFill="False">
+            <Button Click="OnSelectAll" Content="전체 선택" />
+            <Button Margin="8,0,0,0" Click="OnRestore" Content="원래 용지 크기" ToolTip="잘라낸 부분을 포함해 용지 전체를 다시 보여 줍니다." />
+            <Button MinWidth="80" Margin="8,0,0,0" Content="취소" DockPanel.Dock="Right" IsCancel="True" />
+            <Button x:Name="CropButton" MinWidth="80" Click="OnCrop" Content="자르기" DockPanel.Dock="Right" IsDefault="True" />
+        </DockPanel>
+    </StackPanel>
+</Window>
