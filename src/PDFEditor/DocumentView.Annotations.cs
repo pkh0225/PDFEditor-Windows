@@ -28,9 +28,14 @@ public partial class DocumentView : IAnnotationHost
 
     bool IAnnotationHost.CanAnnotate => _model is { Document.CanAnnotate: true, IsBusy: false };
 
+    bool IAnnotationHost.CanFill => _model is { Document.CanFill: true, IsBusy: false };
+
+    async void IAnnotationHost.SetField(int page, FormField field, FieldValue value) => await RunAsync(() => _model.SetField(_model.Pages[page], field, value));
+
     private void StartAnnotations()
     {
         Viewer.Host = this;
+        Viewer.PendingInputChanged += (_, _) => _model.PendingInput = Viewer.HasPendingInput ? Viewer.CommitField : null;
         foreach (var picker in new[] { TextColorBox, InkColorBox, FillColorBox, MarkupColorBox }) picker.ColorPicked += OnStylePicked;
         TextSizeBox.SelectionChanged += OnStylePicked;
         InkWidthBox.SelectionChanged += OnStylePicked;
@@ -124,6 +129,15 @@ public partial class DocumentView : IAnnotationHost
         if (await choose() is not { } picture) return;
         _picture = picture;
         SetTool(EditTool.Signature);
+    });
+
+    /// <summary>워터마크나 페이지 번호를 넣는다.</summary>
+    public Task AddLabelsAsync(bool isNumber) => RunAsync(async () =>
+    {
+        _model.RequireAnnotating();
+        var selected = SelectedPages;
+        if (LabelWindow.Ask(OwnerWindow, isNumber, _model.Pages.Count, selected.Count) is not { } answer) return;
+        await _model.AddLabelsAsync(answer.AllPages ? [.. _model.Pages] : selected, answer.Label);
     });
 
     // ---- 기본 스타일 ----

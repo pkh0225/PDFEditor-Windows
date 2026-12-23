@@ -8,9 +8,27 @@ internal static unsafe partial class NativeMethods
 {
     private const string Library = "pdfium";
 
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFPage_CountObjects(nint page);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDF_GetFormType(nint document);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetFontSize(nint form, nint annotation, float* value);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FORM_OnChar(nint form, nint page, int character, int modifiers);
+
     internal const uint ErrorPassword = 4;
+    internal const uint SaveWithoutSecurity = 3;
     /// <summary>주석을 함께 그린다. (FPDF_ANNOT)</summary>
     internal const int RenderAnnotations = 0x01;
+    internal const int RenderForPrinting = 0x800;
     /// <summary>픽셀당 4바이트 BGRx. (FPDFBitmap_BGRx)</summary>
     internal const int BitmapBgrx = 3;
 
@@ -491,4 +509,148 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial nint FPDFBitmap_GetBuffer(nint bitmap);
+
+    // ---- 본문 글자 ----
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFText_CountChars(nint text);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void FPDFText_ClosePage(nint text);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFText_LoadPage(nint page);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint FPDFText_GetUnicode(nint text, int index);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFText_GetLooseCharBox(nint text, int index, RectF* box);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFText_IsGenerated(nint text, int index);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial float FPDFText_GetCharAngle(nint text, int index);
+
+    // ---- 목차 ----
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFBookmark_GetFirstChild(nint document, nint bookmark);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFBookmark_GetNextSibling(nint document, nint bookmark);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint FPDFBookmark_GetTitle(nint bookmark, char* buffer, uint bytes);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFBookmark_GetCount(nint bookmark);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFBookmark_GetDest(nint document, nint bookmark);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFBookmark_GetAction(nint bookmark);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFAction_GetDest(nint document, nint action);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint FPDFAction_GetURIPath(nint document, nint action, byte* buffer, uint bytes);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFDest_GetDestPageIndex(nint document, nint destination);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFDest_GetLocationInPage(nint destination, int* hasX, int* hasY, int* hasZoom, float* x, float* y, float* zoom);
+
+    // ---- 양식 ----
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetFormFieldType(nint form, nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetFormFieldFlags(nint form, nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint FPDFAnnot_GetFormFieldName(nint form, nint annotation, char* buffer, uint bytes);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint FPDFAnnot_GetFormFieldAlternateName(nint form, nint annotation, char* buffer, uint bytes);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint FPDFAnnot_GetFormFieldValue(nint form, nint annotation, char* buffer, uint bytes);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_GetOptionCount(nint form, nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint FPDFAnnot_GetOptionLabel(nint form, nint annotation, int index, char* buffer, uint bytes);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_IsOptionSelected(nint form, nint annotation, int index);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFAnnot_IsChecked(nint form, nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FORM_SetFocusedAnnot(nint form, nint annotation);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FORM_SelectAllText(nint form, nint page);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void FORM_ReplaceSelection(nint form, nint page, [MarshalAs(UnmanagedType.LPWStr)] string text);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FORM_ForceToKillFocus(nint form);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FORM_SetIndexSelected(nint form, nint page, int index, int selected);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FORM_OnLButtonDown(nint form, nint page, int modifiers, double x, double y);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FORM_OnLButtonUp(nint form, nint page, int modifiers, double x, double y);
+
+    // ---- 인쇄 ----
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void FPDF_RenderPage(nint deviceContext, nint page, int startX, int startY, int sizeX, int sizeY, int rotate, int flags);
 }

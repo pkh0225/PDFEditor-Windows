@@ -30,6 +30,9 @@ public sealed record PageContent(PdfDocument Source, int Index, PageGeometry Geo
     /// <summary>편집한 주석 전체. null이면 파일 그대로다. 편집할 때마다 새 목록을 만들므로 목록 객체로 변경을 구분한다.</summary>
     public IReadOnlyList<Annotation>? Annotations { get; init; }
 
+    /// <summary>이 페이지에 있는 양식 칸 중 값을 바꾼 것들. null이면 파일 그대로다. 바꿀 때마다 새로 만든다.</summary>
+    public IReadOnlyDictionary<string, FieldValue>? Fields { get; init; }
+
     /// <summary>시계 방향으로 <paramref name="turns"/> × 90° 돌린다.</summary>
     public PageContent Rotate(int turns) => this with
     {
@@ -43,7 +46,7 @@ public sealed record PageContent(PdfDocument Source, int Index, PageGeometry Geo
     public async Task<IReadOnlyList<Annotation>> ReadAnnotationsAsync() =>
         Annotations ?? (await Source.ReadFactsAsync(Index)).Annotations;
 
-    /// <summary>주석만 다르고 나머지는 같은 페이지인가.</summary>
+    /// <summary>주석과 양식 값만 다르고 나머지는 같은 페이지인가.</summary>
     public bool IsSamePage(PageContent other) =>
         ReferenceEquals(Source, other.Source) && Index == other.Index && Geometry == other.Geometry;
 
@@ -104,5 +107,5 @@ public sealed record PageContent(PdfDocument Source, int Index, PageGeometry Geo
     }
 
     public Task<BitmapSource?> RenderAsync(int fullWidth, int fullHeight, Int32Rect region, CancellationToken cancellationToken) =>
-        Source.RenderAsync(Index, fullWidth, fullHeight, region, cancellationToken, Geometry, Annotations);
+        Source.RenderAsync(Index, fullWidth, fullHeight, region, cancellationToken, Geometry, Annotations, Fields);
 }

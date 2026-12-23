@@ -26,8 +26,11 @@ public sealed partial class DocumentViewModel
 {
     private readonly record struct PageState(PageItem Item, PageContent Content);
 
-    /// <summary>편집 전후의 페이지 목록. 되돌리기는 이전 목록을 다시 적용하는 것이다.</summary>
-    private sealed record Edit(PageState[] Before, PageState[] After);
+    /// <summary>실행 취소로 되돌리는 문서 상태 전체.</summary>
+    private sealed record DocumentState(PageState[] Pages, IReadOnlyList<OutlineItem> Outline);
+
+    /// <summary>편집 전후의 상태. 되돌리기는 이전 상태를 다시 적용하는 것이다.</summary>
+    private sealed record Edit(DocumentState Before, DocumentState After);
 
     private readonly List<Edit> _undo = [];
     private readonly List<Edit> _redo = [];
@@ -42,7 +45,8 @@ public sealed partial class DocumentViewModel
     /// <summary>목록을 고치는 중인가. 그동안 화면은 선택 변경을 무시해야 한다.</summary>
     public bool IsUpdatingPages { get; private set; }
 
-    public bool IsEdited => HasDocument && !ReferenceEquals(_undo.LastOrDefault(), _savedEdit);
+    public bool IsEdited => HasDocument
+        && (!ReferenceEquals(_undo.LastOrDefault(), _savedEdit) || !ReferenceEquals(_password, _savedPassword) || _pendingInput is not null);
 
     public bool CanUndo => _undo.Count > 0 && !IsBusy;
 
@@ -280,11 +284,21 @@ public sealed partial class DocumentViewModel
         Perform(after, null);
     }
 
-    private void Perform(PageState[] after, IReadOnlyList<PageItem>? selection)
+    private void Perform(PageState[] after, IReadOnlyList<PageItem>? selection) => Perform(new DocumentState(after, _outline), selection);
+
+    private void Perform(DocumentState after, IReadOnlyList<PageItem>? selection)
     {
-        _undo.Add(new Edit(Snapshot(), after));
+        _undo.Add(new Edit(new DocumentState(Snapshot(), _outline), after));
         _redo.Clear();
         Show(after, selection);
+    }
+
+    private void Show(DocumentState target, IReadOnlyList<PageItem>? selection)
+    {
+        _outline = target.Outline;
+        if (!target.Pages.SequenceEqual(Snapshot())) Show(target.Pages, selection);
+        NotifyState();
+        OutlineChanged?.Invoke();
     }
 
     /// <summary>목록을 <paramref name="target"/>과 같게 만들고, 바뀐 곳을 보여 주도록 알린다.</summary>
@@ -332,6 +346,5 @@ public sealed partial class DocumentViewModel
         {
             IsUpdatingPages = false;
         }
-        NotifyState();
     }
 }

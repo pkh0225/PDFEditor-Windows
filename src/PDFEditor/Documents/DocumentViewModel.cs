@@ -126,6 +126,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         _document = document;
         _filePath = filePath;
         for (int index = 0; index < document.PageCount; index++) Pages.Add(new PageItem(document.Pages[index]) { Index = index });
+        LoadOutline(document);
         CurrentPage = Pages[0];
         Notify(nameof(Document));
         Notify(nameof(HasDocument));
@@ -136,14 +137,34 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
     public async Task SaveAsync(string path)
     {
         var document = _document ?? throw new InvalidOperationException("저장할 문서가 없습니다.");
+        PendingInput?.Invoke();
         await RunBusyAsync(async () =>
         {
             PageContent[] pages = [.. Pages.Select(page => page.Content)];
             var lastEdit = _undo.LastOrDefault();
-            byte[] data = await Task.Run(() => PdfDocument.Assemble(document, pages));
+            var outline = OutlineToSave();
+            var password = _password;
+            byte[] data = await Task.Run(() => PdfDocument.Assemble(document, pages, outline, password));
             await FileStore.WriteAtomicAsync(path, data);
             _filePath = path;
             _savedEdit = lastEdit;
+            _savedPassword = password;
+        });
+    }
+
+    /// <summary>편집한 내용까지 담은 사본을 백그라운드에서 사용한다. 끝날 때까지는 편집하거나 닫을 수 없다.</summary>
+    public async Task UseCopyAsync(Action<PdfDocument> use)
+    {
+        var document = _document ?? throw new InvalidOperationException("열린 문서가 없습니다.");
+        PendingInput?.Invoke();
+        await RunBusyAsync(async () =>
+        {
+            PageContent[] pages = [.. Pages.Select(page => page.Content)];
+            await Task.Run(() =>
+            {
+                using var copy = PdfDocument.Copy(document, pages);
+                use(copy);
+            });
         });
     }
 
@@ -182,6 +203,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         _undo.Clear();
         _redo.Clear();
         _savedEdit = null;
+        _outline = _originalOutline = [];
+        _pendingInput = null;
+        _password = _savedPassword = null;
         foreach (var added in _added) added.Dispose();
         _added.Clear();
         _document?.Dispose();

@@ -94,20 +94,81 @@ public sealed partial class PdfDocument
     /// <paramref name="basis"/>의 목차·양식·암호를 유지하면서 페이지 구성을 <paramref name="pages"/>로 바꾼 PDF를 만든다.
     /// 열려 있는 문서는 바뀌지 않는다.
     /// </summary>
-    public static byte[] Assemble(PdfDocument basis, IReadOnlyList<PageContent> pages)
+    /// <param name="outline">새 목차. null이면 원본의 목차를 그대로 둔다.</param>
+    /// <param name="password">새 암호. null이면 원본의 암호를 그대로 둔다.</param>
+    /// <exception cref="InvalidDataException">만든 결과가 요청과 다르다.</exception>
+    public static byte[] Assemble(
+        PdfDocument basis, IReadOnlyList<PageContent> pages, IReadOnlyList<OutlineTarget>? outline = null, PasswordChange? password = null)
     {
         ArgumentNullException.ThrowIfNull(basis);
         ArgumentNullException.ThrowIfNull(pages);
         if (pages.Count == 0) throw new ArgumentException("페이지가 하나 이상 있어야 합니다.", nameof(pages));
+        if (password is not null && basis.IsOwnerRequired) throw new InvalidDataException("암호를 바꾸려면 소유자 암호가 필요합니다.");
+        byte[] data = Arrange(basis, pages, password is not null);
+        if (outline is null && password is null) return data;
+
+        // PDFium은 목차를 쓰거나 암호를 걸 수 없으므로 저장한 데이터를 직접 고친다.
+        if (outline is not null || password?.New is not null)
+        {
+            var file = new PdfFile(data);
+            var current = password is null && basis.IsEncrypted ? PdfSecurity.Open(file, basis._password) : null;
+            if (outline is not null) WriteOutline(file, outline, current);
+            data = file.Write(password?.New is { } secret ? PdfSecurity.Create(secret) : null);
+        }
+        Check(data, basis, pages.Count, outline, password);
+        return data;
+    }
+
+    /// <summary>편집한 내용을 모두 담은 사본을 연다.</summary>
+    public static PdfDocument Copy(PdfDocument basis, IReadOnlyList<PageContent> pages) => Open(Assemble(basis, pages), basis._password);
+
+    /// <summary>직접 고친 데이터를 다시 열어 암호, 제한, 페이지, 목차가 요청한 대로인지 확인한다.</summary>
+    private static void Check(byte[] data, PdfDocument basis, int pageCount, IReadOnlyList<OutlineTarget>? outline, PasswordChange? password)
+    {
+        try
+        {
+            using var saved = Open(data, password is null ? basis._password : password.New);
+            bool isExpected = saved.PageCount == pageCount
+                && (outline is null || saved.Outline.Select(entry => (entry.Depth, entry.Title)).SequenceEqual(outline.Select(item => (item.Depth, item.Title))))
+                && (password is null ? saved.IsEncrypted == basis.IsEncrypted && saved.Permissions == basis.Permissions
+                    : saved.IsEncrypted == (password.New is not null) && !saved.IsOwnerRequired);
+            if (isExpected && password?.New is not null)
+            {
+                try
+                {
+                    Open(data).Dispose();
+                    isExpected = false;
+                }
+                catch (PdfPasswordException)
+                {
+                    // 암호 없이는 열리지 않아야 맞다.
+                }
+            }
+            if (!isExpected) throw new InvalidDataException("저장할 내용을 확인하지 못해 저장하지 않았습니다.");
+        }
+        catch (PdfPasswordException ex)
+        {
+            throw new InvalidDataException("암호가 올바르게 걸리지 않아 저장하지 않았습니다.", ex);
+        }
+    }
+
+    /// <summary>페이지 구성을 바꾼 데이터를 만든다.</summary>
+    private static byte[] Arrange(PdfDocument basis, IReadOnlyList<PageContent> pages, bool removesSecurity)
+    {
         lock (PdfiumLibrary.Sync)
         {
+            if (basis._isFormTouched)
+            {
+                using var fresh = basis.Reopen();
+                return Arrange(fresh, [.. pages.Select(page => page.Source == basis ? page with { Source = fresh } : page)], removesSecurity);
+            }
             foreach (var page in pages) page.Source.Prepare(page);
             bool isSameOrder = pages.Count == basis.PageCount
                 && pages.Select((page, index) => page.Source == basis && page.Index == index).All(isSame => isSame);
-            byte[] data = basis.ToBytes();
+            byte[] data = basis.ToBytes(removesSecurity);
             if (isSameOrder && pages.All(page => page.Annotations is null)) return data;
 
-            using var work = Open(data, basis._password);
+            using var work = Open(data, removesSecurity ? null : basis._password);
             // 다른 문서의 페이지는 문서별로 한 번에 가져와야 글꼴 같은 공통 자원이 중복되지 않는다.
             var positions = new int[pages.Count];
             int count = basis.PageCount;
@@ -158,6 +219,7 @@ public sealed partial class PdfDocument
         ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
         Apply(content.Index, content.Geometry);
         ShowAnnotations(content.Index, null);
+        Fill(content.Index, content.Fields);
         if (_handle.Form == 0) return;
         nint page = LoadPage(content.Index);
         NativeMethods.FORM_OnAfterLoadPage(page, _handle.Form);
@@ -285,7 +347,8 @@ public sealed partial class PdfDocument
             Right = (float)(x + shown.Width * scale),
             Top = (float)(y + shown.Height * scale),
         };
-        if (NativeMethods.FPDFPage_TransFormWithClip(page, &matrix, &clip) == 0)
+        // 내용이 없는 빈 페이지는 옮길 것이 없어 실패로 돌아온다. 크기만 바꾸면 된다.
+        if (NativeMethods.FPDFPage_TransFormWithClip(page, &matrix, &clip) == 0 && NativeMethods.FPDFPage_CountObjects(page) > 0)
         {
             throw new InvalidDataException("페이지 내용을 용지에 맞출 수 없습니다.");
         }

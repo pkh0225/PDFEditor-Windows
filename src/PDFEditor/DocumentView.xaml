@@ -29,75 +29,91 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <ListBox x:Name="Thumbnails" AllowDrop="True" AutomationProperties.Name="페이지 목록" Background="Transparent" BorderThickness="0"
-                     HorizontalContentAlignment="Stretch" ItemsSource="{Binding Pages}"
-                     ContextMenuOpening="OnPagesContextMenuOpening" DragLeave="OnPagesDragLeave" DragOver="OnPagesDragOver" Drop="OnPagesDrop"
-                     KeyDown="OnPagesKeyDown" PreviewMouseLeftButtonDown="OnPagesMouseDown" PreviewMouseLeftButtonUp="OnPagesMouseUp"
-                     PreviewMouseMove="OnPagesMouseMove"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnThumbnailSelectionChanged"
-                     SelectionMode="Extended" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling">
-                <ListBox.ContextMenu>
-                    <!-- 항목은 열 때마다 고른 페이지에 맞춰 채운다. -->
-                    <ContextMenu />
-                </ListBox.ContextMenu>
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-                        <Setter Property="ToolTip" Value="클릭해서 이동합니다. Ctrl+클릭으로 추가 선택, Shift+클릭으로 범위 선택, 우클릭으로 편집 메뉴를 엽니다. 끌어서 순서를 바꿉니다." />
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="Row" Margin="4,2" Padding="8,8,8,6" Background="Transparent" CornerRadius="6">
-                                        <ContentPresenter />
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource ControlAltFillColorQuarternaryBrush}" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ListBox.ItemContainerStyle>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel>
-                            <Border x:Name="Frame" HorizontalAlignment="Center" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1" Margin="2">
-                                <controls:ThumbnailImage Cache="{Binding DataContext.Thumbnails, RelativeSource={RelativeSource AncestorType=ListBox}}" Page="{Binding Content}" />
-                            </Border>
-                            <Border x:Name="Pill" Margin="0,4,0,0" Padding="8,1" HorizontalAlignment="Center" CornerRadius="9">
-                                <TextBlock x:Name="Number" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Number}" />
-                            </Border>
-                        </StackPanel>
-                        <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-                                <Setter TargetName="Frame" Property="BorderThickness" Value="3" />
-                                <Setter TargetName="Frame" Property="Margin" Value="0" />
-                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-                                <Setter TargetName="Number" Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                                <Setter TargetName="Number" Property="FontWeight" Value="Bold" />
-                            </DataTrigger>
-                        </DataTemplate.Triggers>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-
-            <Rectangle x:Name="DropLine" Height="3" VerticalAlignment="Top" Fill="{DynamicResource AccentFillColorDefaultBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
-
-            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" AutomationProperties.Name="페이지 목록 너비" Background="Transparent" />
-
-            <DockPanel Grid.Column="2">
-                <WrapPanel Margin="8,4" HorizontalAlignment="Center" DockPanel.Dock="Top">
+            <DockPanel>
+                <UniformGrid Margin="6,4" DockPanel.Dock="Top" Rows="1">
+                    <RadioButton x:Name="PagesTab" Checked="OnSidebarChanged" Content="페이지" GroupName="Sidebar" IsChecked="True" Style="{StaticResource ToolToggle}"
+                                 ToolTip="페이지 목록을 보여 줍니다." />
+                    <RadioButton x:Name="OutlineTab" Checked="OnSidebarChanged" Content="목차" GroupName="Sidebar" Style="{StaticResource ToolToggle}"
+                                 ToolTip="문서의 목차를 보고 편집합니다." />
+                </UniformGrid>
+                <!-- 지금 보는 페이지. 목차를 볼 때도 남겨 둔다. -->
+                <StackPanel Margin="6,4,6,8" HorizontalAlignment="Center" DockPanel.Dock="Bottom" Orientation="Horizontal">
                     <TextBox x:Name="PageBox" Width="56" Padding="4" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                              AutomationProperties.Name="페이지 번호" KeyDown="OnPageBoxKeyDown" LostKeyboardFocus="OnBoxLostFocus"
                              ToolTip="페이지 번호를 입력하고 Enter를 누르면 이동합니다." />
-                    <TextBlock Margin="6,0,18,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                Text="{Binding Pages.Count, StringFormat=/ {0}}" />
+                </StackPanel>
+                <Grid>
+                    <app:OutlinePanel x:Name="Outline" Visibility="Collapsed" />
+                    <Grid x:Name="PagesPanel">
+                        <ListBox x:Name="Thumbnails" AllowDrop="True" AutomationProperties.Name="페이지 목록" Background="Transparent" BorderThickness="0"
+                                 HorizontalContentAlignment="Stretch" ItemsSource="{Binding Pages}"
+                                 ContextMenuOpening="OnPagesContextMenuOpening" DragLeave="OnPagesDragLeave" DragOver="OnPagesDragOver" Drop="OnPagesDrop"
+                                 KeyDown="OnPagesKeyDown" PreviewMouseLeftButtonDown="OnPagesMouseDown" PreviewMouseLeftButtonUp="OnPagesMouseUp"
+                                 PreviewMouseMove="OnPagesMouseMove"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnThumbnailSelectionChanged"
+                                 SelectionMode="Extended" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <ListBox.ContextMenu>
+                                <!-- 항목은 열 때마다 고른 페이지에 맞춰 채운다. -->
+                                <ContextMenu />
+                            </ListBox.ContextMenu>
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                    <Setter Property="ToolTip" Value="클릭해서 이동합니다. Ctrl+클릭으로 추가 선택, Shift+클릭으로 범위 선택, 우클릭으로 편집 메뉴를 엽니다. 끌어서 순서를 바꿉니다." />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Row" Margin="4,2" Padding="8,8,8,6" Background="Transparent" CornerRadius="6">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource ControlAltFillColorQuarternaryBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <Border x:Name="Frame" HorizontalAlignment="Center" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1" Margin="2">
+                                            <controls:ThumbnailImage Cache="{Binding DataContext.Thumbnails, RelativeSource={RelativeSource AncestorType=ListBox}}" Page="{Binding Content}" />
+                                        </Border>
+                                        <Border x:Name="Pill" Margin="0,4,0,0" Padding="8,1" HorizontalAlignment="Center" CornerRadius="9">
+                                            <TextBlock x:Name="Number" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Number}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                            <Setter TargetName="Frame" Property="BorderThickness" Value="3" />
+                                            <Setter TargetName="Frame" Property="Margin" Value="0" />
+                                            <Setter TargetName="Pill" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                            <Setter TargetName="Number" Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                                            <Setter TargetName="Number" Property="FontWeight" Value="Bold" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <Rectangle x:Name="DropLine" Height="3" VerticalAlignment="Top" Fill="{DynamicResource AccentFillColorDefaultBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
+                    </Grid>
+                </Grid>
+            </DockPanel>
+
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" AutomationProperties.Name="왼쪽 패널 너비" Background="Transparent" />
+
+            <DockPanel Grid.Column="2">
+                <WrapPanel Margin="8,4" HorizontalAlignment="Center" DockPanel.Dock="Top">
                     <Button AutomationProperties.Name="축소" Command="{x:Static app:AppCommands.ZoomOut}" Content="&#xE738;"
                             Style="{StaticResource IconButton}" ToolTip="축소 (Ctrl+-)" />
                     <TextBox x:Name="ZoomBox" Width="68" Margin="4,0" Padding="4" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -105,8 +121,8 @@
                              ToolTip="배율(%)을 입력하고 Enter를 누릅니다." />
                     <Button AutomationProperties.Name="확대" Command="{x:Static app:AppCommands.ZoomIn}" Content="&#xE710;"
                             Style="{StaticResource IconButton}" ToolTip="확대 (Ctrl++)" />
-                    <Button Margin="14,0,0,0" Command="{x:Static app:AppCommands.FitWidth}" Content="너비 맞춤"
-                            ToolTip="현재 페이지가 창 너비를 채우도록 배율을 맞춥니다. (Ctrl+9)">
+                    <Button Margin="14,0,0,0" AutomationProperties.Name="너비 맞춤" Command="{x:Static app:AppCommands.FitWidth}"
+                            ToolTip="너비 맞춤: 현재 페이지가 창 너비를 채우도록 배율을 맞춥니다. (Ctrl+9)">
                         <Button.Style>
                             <Style BasedOn="{StaticResource ToolButton}" TargetType="Button">
                                 <Style.Triggers>
@@ -116,6 +132,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
+                        <Path Data="M1,2 L1,14 M15,2 L15,14 M4,8 L12,8 M6.5,5.5 L4,8 L6.5,10.5 M9.5,5.5 L12,8 L9.5,10.5" Style="{StaticResource ToolShape}" />
                     </Button>
                     <Button Margin="18,0,0,0" AutomationProperties.Name="왼쪽 회전" Click="OnRotateLeft" Style="{StaticResource ToolButton}"
                             ToolTip="현재 페이지 또는 선택한 페이지를 왼쪽으로 90° 돌립니다.">
@@ -238,7 +255,22 @@
                         <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE8FD;" />
                     </ToggleButton>
                 </WrapPanel>
-                <ScrollViewer x:Name="Scroller" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Auto" PanningMode="Both" VerticalScrollBarVisibility="Visible">
+                <Border x:Name="FindBar" Margin="8,0,8,4" Padding="6,4" HorizontalAlignment="Right" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                        BorderThickness="1" CornerRadius="6" DockPanel.Dock="Top" KeyDown="OnFindKeyDown" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox x:Name="FindBox" Width="220" AutomationProperties.Name="본문에서 찾을 글자" TextChanged="OnFindTextChanged"
+                                 ToolTip="띄어쓰기와 대소문자를 구분하지 않고 찾습니다." />
+                        <TextBlock x:Name="FindCount" MinWidth="72" Margin="10,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextAlignment="Center" />
+                        <Button AutomationProperties.Name="이전 찾기" Command="{x:Static app:AppCommands.FindPrevious}" Content="&#xE70E;"
+                                Style="{StaticResource IconButton}" ToolTip="이전 찾기 (Shift+F3)" />
+                        <Button AutomationProperties.Name="다음 찾기" Command="{x:Static app:AppCommands.FindNext}" Content="&#xE70D;"
+                                Style="{StaticResource IconButton}" ToolTip="다음 찾기 (F3)" />
+                        <Button AutomationProperties.Name="찾기 닫기" Click="OnFindClose" Content="&#xE711;" Style="{StaticResource IconButton}" ToolTip="찾기 닫기 (Esc)" />
+                    </StackPanel>
+                </Border>
+                <!-- 밝은 배경이 창 끝에 붙어 보이지 않게 오른쪽과 아래를 띄운다. -->
+                <ScrollViewer x:Name="Scroller" Margin="0,0,10,10" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Auto" PanningMode="Both" VerticalScrollBarVisibility="Visible">
                     <controls:PdfView x:Name="Viewer" Background="{DynamicResource SolidBackgroundFillColorTertiaryBrush}"
                                       PageBorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
                                       SelectionBrush="{DynamicResource AccentFillColorDefaultBrush}" />

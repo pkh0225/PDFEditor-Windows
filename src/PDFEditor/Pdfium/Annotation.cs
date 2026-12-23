@@ -138,12 +138,17 @@ public abstract record Annotation
 public sealed record TextAnnotation(
     PdfRect Box, string Content, Color Color, double FontSize, int Turns, IReadOnlyList<PathStep>? Outline) : Annotation
 {
+    /// <summary>워터마크와 페이지 번호의 불투명도(0~1). 보통 텍스트면 null이다.</summary>
+    public double? LabelOpacity { get; init; }
+
     public override AnnotationKind Kind => AnnotationKind.Text;
     public override PdfRect Bounds => Box;
     public override string Text => Content;
 
     public override IReadOnlyList<ArtPath> Art => Outline is null
-        ? [] : [Turn(new ArtPath(Outline, null, 0, Color), Turns * Math.PI / 2, CenterOf(Box))];
+        ? [] : [Turn(new ArtPath(Outline, null, 0, Shown), Turns * Math.PI / 2, CenterOf(Box))];
+
+    private Color Shown => Color.FromArgb((byte)Math.Round(Math.Clamp(LabelOpacity ?? 1, 0, 1) * 255), Color.R, Color.G, Color.B);
 
     public override Annotation MoveBy(Vector offset) => this with { Box = Offset(Box, offset) };
 
