@@ -106,6 +106,10 @@ public sealed record PageContent(PdfDocument Source, int Index, PageGeometry Geo
         return common.Width > 0 && common.Height > 0 ? common : b;
     }
 
+    /// <summary>페이지 전체를 그린다. 읽을 수 없는 페이지면 null.</summary>
+    public BitmapSource? Render(int width, int height) =>
+        Source.Render(Index, width, height, new Int32Rect(0, 0, width, height), Geometry, Annotations, Fields);
+
     public Task<BitmapSource?> RenderAsync(int fullWidth, int fullHeight, Int32Rect region, CancellationToken cancellationToken) =>
         Source.RenderAsync(Index, fullWidth, fullHeight, region, cancellationToken, Geometry, Annotations, Fields);
 }

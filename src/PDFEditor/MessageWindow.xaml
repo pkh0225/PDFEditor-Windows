@@ -6,6 +6,7 @@
     <StackPanel Margin="24">
         <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
         <TextBlock x:Name="Message" Margin="0,8,0,0" TextWrapping="Wrap" />
+        <ContentPresenter x:Name="Extra" />
         <StackPanel x:Name="Buttons" Margin="0,20,0,0" HorizontalAlignment="Right" Orientation="Horizontal" />
     </StackPanel>
 </Window>

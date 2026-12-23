@@ -290,7 +290,34 @@ public sealed partial class PdfDocument
     /// 페이지 내용을 비율에 맞춰 새 용지 가운데에 놓는다. 주석은 내용에 합쳐지고 회전 값은 0이 된다.
     /// <paramref name="paper"/>는 보이는 방향의 크기다.
     /// </summary>
-    public static PdfDocument FitContent(PageContent content, Size paper) => Create(document =>
+    public static PdfDocument FitContent(PageContent content, Size paper) => Create(document => Redraw(document, content, page => FitPage(page, paper)));
+
+    /// <summary>
+    /// 페이지를 시계 반대 방향으로 <paramref name="degrees"/>만큼 돌리고 용지를 그만큼 넓힌다.
+    /// 글자와 그림은 그대로 남고, 주석은 내용에 합쳐진다.
+    /// </summary>
+    internal static PdfDocument Straighten(PageContent content, double degrees) => Create(document => Redraw(document, content, page =>
+    {
+        // 먼저 똑바로 세우면서 보이지 않던 부분을 잘라 낸다. 그러지 않으면 돌린 뒤 모서리에 드러난다.
+        FitPage(page, content.Size);
+        var (width, height) = (content.Size.Width, content.Size.Height);
+        var (sine, cosine) = Math.SinCos(degrees * Math.PI / 180);
+        var paper = new Size(Math.Abs(width * cosine) + Math.Abs(height * sine), Math.Abs(width * sine) + Math.Abs(height * cosine));
+        TransformPage(page, new Matrix(cosine, sine, -sine, cosine,
+            (paper.Width - width * cosine + height * sine) / 2, (paper.Height - width * sine - height * cosine) / 2), new PdfRect(0, 0, paper.Width, paper.Height), paper);
+    }));
+
+    /// <summary>글줄의 기울기(도). 글자가 없으면 null.</summary>
+    internal static double? MeasureSkew(PageContent content)
+    {
+        double scale = PageSkew.ImageSide / Math.Max(content.Size.Width, content.Size.Height);
+        var image = content.Render(Math.Max((int)(content.Size.Width * scale), 1), Math.Max((int)(content.Size.Height * scale), 1))
+            ?? throw new InvalidDataException("페이지를 읽을 수 없습니다.");
+        return PageSkew.Measure(image, !string.IsNullOrWhiteSpace(content.Source.ReadText(content.Index).Text));
+    }
+
+    /// <summary>페이지를 복사해 주석을 내용에 합친 뒤 고친다.</summary>
+    private static void Redraw(nint document, PageContent content, Action<nint> change)
     {
         CopyInto(document, [content]);
         nint page = LoadFirst(document);
@@ -301,13 +328,13 @@ public sealed partial class PdfDocument
         page = LoadFirst(document);
         try
         {
-            FitPage(page, paper);
+            change(page);
         }
         finally
         {
             NativeMethods.FPDF_ClosePage(page);
         }
-    });
+    }
 
     private static nint LoadFirst(nint document)
     {
@@ -315,7 +342,7 @@ public sealed partial class PdfDocument
         return page != 0 ? page : throw new InvalidDataException("페이지를 읽을 수 없습니다.");
     }
 
-    private static unsafe void FitPage(nint page, Size paper)
+    private static void FitPage(nint page, Size paper)
     {
         var box = BoundingBox(page);
         int turns = NativeMethods.FPDFPage_GetRotation(page);
@@ -331,21 +358,28 @@ public sealed partial class PdfDocument
             2 => (-1.0, 0.0, 0.0, -1.0, box.Right, box.Top),
             _ => (0.0, 1.0, -1.0, 0.0, box.Top, -box.Left),
         };
+        TransformPage(page, new Matrix(a * scale, b * scale, c * scale, d * scale, e * scale + x, f * scale + y),
+            new PdfRect(x, y, x + shown.Width * scale, y + shown.Height * scale), paper);
+    }
+
+    /// <summary>내용을 옮기고, 옮긴 자리에서 <paramref name="visible"/> 밖을 가린 뒤 용지 크기를 정한다.</summary>
+    private static unsafe void TransformPage(nint page, Matrix transform, PdfRect visible, Size paper)
+    {
         var matrix = new NativeMethods.Matrix
         {
-            A = (float)(a * scale),
-            B = (float)(b * scale),
-            C = (float)(c * scale),
-            D = (float)(d * scale),
-            E = (float)(e * scale + x),
-            F = (float)(f * scale + y),
+            A = (float)transform.M11,
+            B = (float)transform.M12,
+            C = (float)transform.M21,
+            D = (float)transform.M22,
+            E = (float)transform.OffsetX,
+            F = (float)transform.OffsetY,
         };
         var clip = new NativeMethods.RectF
         {
-            Left = (float)x,
-            Bottom = (float)y,
-            Right = (float)(x + shown.Width * scale),
-            Top = (float)(y + shown.Height * scale),
+            Left = (float)visible.Left,
+            Bottom = (float)visible.Bottom,
+            Right = (float)visible.Right,
+            Top = (float)visible.Top,
         };
         // 내용이 없는 빈 페이지는 옮길 것이 없어 실패로 돌아온다. 크기만 바꾸면 된다.
         if (NativeMethods.FPDFPage_TransFormWithClip(page, &matrix, &clip) == 0 && NativeMethods.FPDFPage_CountObjects(page) > 0)

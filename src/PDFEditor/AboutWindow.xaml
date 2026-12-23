@@ -1,0 +1,37 @@
+<Window x:Class="PDFEditor.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PDF 편집기 정보" Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="24">
+        <StackPanel Orientation="Horizontal">
+            <Image x:Name="IconImage" Width="48" Height="48" RenderOptions.BitmapScalingMode="HighQuality" />
+            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                <TextBlock FontSize="18" FontWeight="SemiBold" Text="PDF 편집기" />
+                <TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="PDF Editor" />
+            </StackPanel>
+        </StackPanel>
+        <Grid Margin="0,20,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="72" />
+                <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="28" />
+                <RowDefinition Height="28" />
+                <RowDefinition Height="28" />
+            </Grid.RowDefinitions>
+            <TextBlock VerticalAlignment="Center" Text="버전" />
+            <TextBlock x:Name="VersionText" Grid.Column="1" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="플랫폼" />
+            <TextBlock x:Name="PlatformText" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="GitHub" />
+            <TextBlock Grid.Row="2" Grid.Column="1" VerticalAlignment="Center">
+                <Hyperlink Click="OnOpenRepository"><Run x:Name="RepositoryText" /></Hyperlink>
+            </TextBlock>
+        </Grid>
+        <TextBlock Margin="0,12,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                   Text="페이지를 정리하고, 글자·그림·서명을 넣고, 암호를 걸어 저장하는 Windows용 PDF 편집 도구입니다." />
+        <Button MinWidth="88" Margin="0,20,0,0" HorizontalAlignment="Right" Content="닫기" IsCancel="True" IsDefault="True" />
+    </StackPanel>
+</Window>

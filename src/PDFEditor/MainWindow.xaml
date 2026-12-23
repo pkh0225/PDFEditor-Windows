@@ -19,6 +19,11 @@
                 <Separator />
                 <MenuItem Command="{x:Static app:AppCommands.Save}" />
                 <MenuItem Command="{x:Static app:AppCommands.SaveAs}" />
+                <MenuItem Command="{x:Static app:AppCommands.SaveCompressed}" />
+                <Separator />
+                <MenuItem Command="{x:Static app:AppCommands.ExportPdf}" />
+                <MenuItem Command="{x:Static app:AppCommands.ExportImages}" />
+                <MenuItem Command="{x:Static app:AppCommands.Split}" />
                 <Separator />
                 <MenuItem Command="{x:Static app:AppCommands.ChangePassword}" />
                 <Separator />
@@ -52,6 +57,12 @@
                 <MenuItem Command="{x:Static app:AppCommands.DetachTab}" />
                 <MenuItem x:Name="TabStripMenu" Command="{x:Static app:AppCommands.ToggleTabStrip}" />
             </MenuItem>
+            <MenuItem Header="도움말(_H)" SubmenuOpened="OnHelpMenuOpened">
+                <MenuItem Command="{x:Static app:AppCommands.CheckUpdate}" />
+                <MenuItem x:Name="UpdateMenu" Command="{x:Static app:AppCommands.ToggleUpdateCheck}" />
+                <Separator />
+                <MenuItem Command="{x:Static app:AppCommands.About}" />
+            </MenuItem>
         </Menu>
 
         <DockPanel Margin="8,0,8,4" DockPanel.Dock="Top" LastChildFill="False">
@@ -79,6 +90,12 @@
                 <StackPanel Orientation="Horizontal">
                     <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE749;" />
                     <TextBlock Margin="6,0,0,0" Text="인쇄" />
+                </StackPanel>
+            </Button>
+            <Button AutomationProperties.Name="자동 분할" Command="{x:Static app:AppCommands.Split}" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" ToolTip="PDF 자동 분할: 지정한 페이지 수마다 새 PDF를 만듭니다.">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE8C6;" />
+                    <TextBlock Margin="6,0,0,0" Text="자동 분할" />
                 </StackPanel>
             </Button>
         </DockPanel>

@@ -382,6 +382,8 @@ public sealed partial class WindowTests
                     await CheckReadingAsync(manager);
                     await CheckFormAsync(manager);
                     await CheckThumbnailsAsync(manager);
+                    await CheckDialogsAsync();
+                    await CheckRecoveryAsync(folder);
                 }
                 catch (Exception ex)
                 {

@@ -5,7 +5,7 @@
         x:Name="Self" Title="페이지 선택" Width="640" Height="580" MinWidth="400" MinHeight="360"
         ShowInTaskbar="False" UseLayoutRounding="True" WindowStartupLocation="CenterOwner">
     <DockPanel Margin="24">
-        <TextBlock DockPanel.Dock="Top" FontSize="18" FontWeight="SemiBold" Text="추가할 페이지를 선택하세요" />
+        <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontSize="18" FontWeight="SemiBold" />
         <TextBlock x:Name="Description" Margin="0,8,0,12" DockPanel.Dock="Top" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
         <DockPanel Margin="0,0,0,8" DockPanel.Dock="Top" LastChildFill="False">
             <TextBlock x:Name="CountText" VerticalAlignment="Center" />
@@ -13,7 +13,7 @@
             <Button x:Name="AllButton" Click="OnSelectAll" Content="전체 선택" DockPanel.Dock="Right" />
         </DockPanel>
         <StackPanel Margin="0,16,0,0" HorizontalAlignment="Right" DockPanel.Dock="Bottom" Orientation="Horizontal">
-            <Button x:Name="AddButton" MinWidth="88" Click="OnAdd" Content="추가" IsDefault="True" />
+            <Button x:Name="AddButton" MinWidth="88" Click="OnAdd" IsDefault="True" />
             <Button MinWidth="88" Margin="8,0,0,0" Content="취소" IsCancel="True" />
         </StackPanel>
         <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4">
