@@ -118,11 +118,13 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>문서를 넘겨받아 표시한다. 이후 문서의 수명은 이 객체가 관리한다.</summary>
-    public void Load(PdfDocument document, string? filePath)
+    /// <param name="isRecovered">복구 사본에서 열었는가. 저장할 때까지 편집한 문서로 본다.</param>
+    public void Load(PdfDocument document, string? filePath, bool isRecovered = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         CurrentPage = null;
         ReleaseDocuments();
+        _isRecovered = isRecovered;
         _document = document;
         _filePath = filePath;
         for (int index = 0; index < document.PageCount; index++) Pages.Add(new PageItem(document.Pages[index]) { Index = index });
@@ -133,23 +135,25 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         NotifyState();
     }
 
-    /// <summary>문서를 파일에 저장하고, 이후 그 파일을 편집하는 상태로 바꾼다.</summary>
-    public async Task SaveAsync(string path)
+    /// <summary>문서를 파일에 저장하고, 이후 그 파일을 편집하는 상태로 바꾼다. <paramref name="strength"/>를 주면 용량을 줄인다.</summary>
+    public async Task<SavedSize> SaveAsync(
+        string path, CompressionStrength? strength = null, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         var document = _document ?? throw new InvalidOperationException("저장할 문서가 없습니다.");
         PendingInput?.Invoke();
+        var saved = new SavedSize(0, 0);
         await RunBusyAsync(async () =>
         {
-            PageContent[] pages = [.. Pages.Select(page => page.Content)];
             var lastEdit = _undo.LastOrDefault();
-            var outline = OutlineToSave();
             var password = _password;
-            byte[] data = await Task.Run(() => PdfDocument.Assemble(document, pages, outline, password));
+            (byte[] data, saved) = await BuildAsync(document, strength, progress, cancellationToken);
             await FileStore.WriteAtomicAsync(path, data);
             _filePath = path;
             _savedEdit = lastEdit;
             _savedPassword = password;
+            _isRecovered = false;
         });
+        return saved;
     }
 
     /// <summary>편집한 내용까지 담은 사본을 백그라운드에서 사용한다. 끝날 때까지는 편집하거나 닫을 수 없다.</summary>
@@ -203,6 +207,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
         _undo.Clear();
         _redo.Clear();
         _savedEdit = null;
+        _isRecovered = false;
         _outline = _originalOutline = [];
         _pendingInput = null;
         _password = _savedPassword = null;

@@ -57,9 +57,17 @@ public partial class MainWindow : Window
         BindAsync(AppCommands.Save, () => SelectedTab is { } tab ? _manager.SaveAsync(this, tab) : Task.CompletedTask, () => SelectedTab?.CanSave == true);
         BindAsync(AppCommands.SaveAs, () => SelectedTab is { } tab ? _manager.SaveAsAsync(this, tab) : Task.CompletedTask,
             () => SelectedTab is { HasDocument: true, IsBusy: false });
+        BindAsync(AppCommands.SaveCompressed, () => SelectedTab is { } tab ? _manager.SaveCompressedAsync(this, tab) : Task.CompletedTask,
+            () => SelectedTab is { HasDocument: true, IsBusy: false });
+        BindAsync(AppCommands.ExportPdf, () => ActiveView?.ExportPdfAsync() ?? Task.CompletedTask, () => SelectedTab is { HasDocument: true, IsBusy: false });
+        BindAsync(AppCommands.ExportImages, () => ActiveView?.ExportImagesAsync() ?? Task.CompletedTask, () => SelectedTab is { HasDocument: true, IsBusy: false });
+        BindAsync(AppCommands.Split, () => ActiveView?.SplitAsync() ?? Task.CompletedTask, () => SelectedTab is { HasDocument: true, IsBusy: false });
         BindAsync(AppCommands.ChangePassword, () => ActiveView?.ChangePasswordAsync() ?? Task.CompletedTask,
             () => SelectedTab is { HasDocument: true, IsBusy: false });
         BindAsync(AppCommands.Print, () => ActiveView?.PrintAsync() ?? Task.CompletedTask, () => SelectedTab is { HasDocument: true, IsBusy: false });
+        BindAsync(AppCommands.CheckUpdate, () => _manager.Updates.CheckAsync(this));
+        Bind(AppCommands.ToggleUpdateCheck, () => _manager.Settings.SetChecksForUpdates(!_manager.Settings.ChecksForUpdates));
+        Bind(AppCommands.About, () => new AboutWindow { Owner = this }.ShowDialog());
         BindAsync(AppCommands.Exit, async () =>
         {
             foreach (var window in Application.Current.Windows.OfType<MainWindow>().ToArray())
@@ -129,6 +137,7 @@ public partial class MainWindow : Window
         }
         if (!await ConfirmDiscardAsync(tab) || !Tabs.Contains(tab)) return;
         RemoveTab(tab);
+        _manager.Forget(tab);
         tab.Dispose();
     }
 
@@ -197,6 +206,8 @@ public partial class MainWindow : Window
     }
 
     private void OnViewMenuOpened(object sender, RoutedEventArgs e) => FitMenu.IsChecked = ActiveViewer?.IsFitToWidth == true;
+
+    private void OnHelpMenuOpened(object sender, RoutedEventArgs e) => UpdateMenu.IsChecked = _manager.Settings.ChecksForUpdates;
 
     private void OnWindowMenuOpened(object sender, RoutedEventArgs e) => TabStripMenu.IsChecked = TabStrip.Visibility == Visibility.Visible;
 
@@ -288,6 +299,10 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
-        foreach (var tab in Tabs) tab.Dispose();
+        foreach (var tab in Tabs)
+        {
+            _manager.Forget(tab);
+            tab.Dispose();
+        }
     }
 }

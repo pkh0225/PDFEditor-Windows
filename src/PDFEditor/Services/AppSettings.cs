@@ -16,7 +16,7 @@ public sealed class AppSettings
 
     private AppSettings(string path) => _path = path;
 
-    private sealed record Stored(List<string>? RecentFiles, WindowPlacement? Window);
+    private sealed record Stored(List<string>? RecentFiles, WindowPlacement? Window, bool? ChecksForUpdates = null, DateTime? UpdateSnoozedUntil = null);
 
     /// <summary>설정 파일이 있는 폴더.</summary>
     public string Folder => Path.GetDirectoryName(_path) ?? "";
@@ -25,6 +25,12 @@ public sealed class AppSettings
     public IReadOnlyList<string> RecentFiles { get; private set; } = [];
 
     public WindowPlacement? Window { get; set; }
+
+    /// <summary>앱을 켤 때 새 버전이 있는지 확인하는가.</summary>
+    public bool ChecksForUpdates { get; private set; } = true;
+
+    /// <summary>이때까지는 새 버전을 저절로 알리지 않는다.</summary>
+    public DateTime? UpdateSnoozedUntil { get; private set; }
 
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PDFEditor", "settings.json");
@@ -38,6 +44,8 @@ public sealed class AppSettings
             if (JsonSerializer.Deserialize<Stored>(File.ReadAllText(path)) is not { } stored) return settings;
             settings.RecentFiles = stored.RecentFiles ?? [];
             settings.Window = stored.Window;
+            settings.ChecksForUpdates = stored.ChecksForUpdates ?? true;
+            settings.UpdateSnoozedUntil = stored.UpdateSnoozedUntil;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -65,6 +73,18 @@ public sealed class AppSettings
         Save();
     }
 
+    public void SetChecksForUpdates(bool isOn)
+    {
+        ChecksForUpdates = isOn;
+        Save();
+    }
+
+    public void SnoozeUpdates(DateTime until)
+    {
+        UpdateSnoozedUntil = until;
+        Save();
+    }
+
     private IEnumerable<string> Without(string path) =>
         RecentFiles.Where(item => !string.Equals(item, path, StringComparison.OrdinalIgnoreCase));
 
@@ -73,7 +93,7 @@ public sealed class AppSettings
         try
         {
             if (Path.GetDirectoryName(_path) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
-            File.WriteAllText(_path, JsonSerializer.Serialize(new Stored([.. RecentFiles], Window)));
+            File.WriteAllText(_path, JsonSerializer.Serialize(new Stored([.. RecentFiles], Window, ChecksForUpdates, UpdateSnoozedUntil)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

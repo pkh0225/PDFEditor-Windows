@@ -12,6 +12,10 @@ public static class AppCommands
     public static RoutedUICommand CloseTab { get; } = Create("탭 닫기", nameof(CloseTab), new KeyGesture(Key.W, ModifierKeys.Control));
     public static RoutedUICommand Save { get; } = Create("저장", nameof(Save), new KeyGesture(Key.S, ModifierKeys.Control));
     public static RoutedUICommand SaveAs { get; } = Create("새 이름으로 저장…", nameof(SaveAs), new KeyGesture(Key.S, ModifierKeys.Control | ModifierKeys.Shift));
+    public static RoutedUICommand ExportPdf { get; } = Create("선택한 페이지를 PDF로 저장…", nameof(ExportPdf), new KeyGesture(Key.E, ModifierKeys.Control));
+    public static RoutedUICommand ExportImages { get; } = Create("페이지를 이미지로 저장…", nameof(ExportImages), new KeyGesture(Key.E, ModifierKeys.Control | ModifierKeys.Shift));
+    public static RoutedUICommand Split { get; } = Create("PDF 자동 분할…", nameof(Split));
+    public static RoutedUICommand SaveCompressed { get; } = Create("용량 줄여 저장…", nameof(SaveCompressed));
     public static RoutedUICommand ChangePassword { get; } = Create("암호 설정…", nameof(ChangePassword));
     public static RoutedUICommand Print { get; } = Create("인쇄…", nameof(Print), new KeyGesture(Key.P, ModifierKeys.Control));
     public static RoutedUICommand Exit { get; } = Create("끝내기", nameof(Exit));
@@ -38,6 +42,10 @@ public static class AppCommands
     public static RoutedUICommand PreviousTab { get; } = Create("이전 탭", nameof(PreviousTab), new KeyGesture(Key.Tab, ModifierKeys.Control | ModifierKeys.Shift));
     public static RoutedUICommand DetachTab { get; } = Create("탭을 새 창으로 이동", nameof(DetachTab));
     public static RoutedUICommand ToggleTabStrip { get; } = Create("탭 막대 표시", nameof(ToggleTabStrip));
+
+    public static RoutedUICommand CheckUpdate { get; } = Create("업데이트 확인…", nameof(CheckUpdate));
+    public static RoutedUICommand ToggleUpdateCheck { get; } = Create("실행할 때 업데이트 확인", nameof(ToggleUpdateCheck));
+    public static RoutedUICommand About { get; } = Create("PDF 편집기 정보", nameof(About));
 
     private static RoutedUICommand Create(string text, string name, params InputGesture[] gestures) =>
         new(text, name, typeof(AppCommands), new InputGestureCollection(gestures));

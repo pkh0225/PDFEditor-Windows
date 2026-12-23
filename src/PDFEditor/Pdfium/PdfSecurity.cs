@@ -37,6 +37,12 @@ internal sealed class PdfSecurity
     /// <summary>파일에 적을 암호화 정보(/Encrypt).</summary>
     public PdfMap Dictionary { get; }
 
+    /// <summary>키를 만들 때 쓴 파일 식별자(/ID). 새 암호는 식별자와 관계없으므로 null이다.</summary>
+    public object? Identifier { get; private init; }
+
+    /// <summary>문서 정보(XMP)는 암호화하지 않는 문서인가.</summary>
+    public bool SkipsMetadata => Dictionary.Is("/EncryptMetadata", "false");
+
     private static InvalidDataException Unsupported() => new("이 PDF의 암호화 방식은 지원하지 않아 저장하지 못했습니다.");
 
     // ---- 새 암호 ----
@@ -152,6 +158,20 @@ internal sealed class PdfSecurity
             if (key is not null) return new PdfSecurity(key, MethodOf(file, map, version), map);
         }
         throw Unsupported();
+    }
+
+    /// <summary>이미 걸려 있는 암호와 제한을 새로 쓰는 파일에 그대로 걸 수 있게 한다.</summary>
+    /// <exception cref="InvalidDataException">지원하지 않는 방식이다.</exception>
+    public static PdfSecurity Reuse(PdfFile file, string? password)
+    {
+        var opened = Open(file, password);
+        var map = file.Detach(opened.Dictionary) as PdfMap ?? throw Unsupported();
+        // 문자열과 스트림을 서로 다르게 암호화한 문서는 만들 수 없다.
+        if ((map["/StmF"] as PdfToken?)?.Text != (map["/StrF"] as PdfToken?)?.Text) throw Unsupported();
+        return new PdfSecurity(opened._key, opened._method, map)
+        {
+            Identifier = file.Trailer["/ID"] is { } identifier ? file.Detach(identifier) : null,
+        };
     }
 
     private static int? Number(PdfFile file, PdfMap map, string key) => file.Resolve(map[key]) is PdfToken token ? token.Integer : null;

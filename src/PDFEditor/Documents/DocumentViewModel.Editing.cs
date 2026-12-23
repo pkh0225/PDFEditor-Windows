@@ -46,7 +46,7 @@ public sealed partial class DocumentViewModel
     public bool IsUpdatingPages { get; private set; }
 
     public bool IsEdited => HasDocument
-        && (!ReferenceEquals(_undo.LastOrDefault(), _savedEdit) || !ReferenceEquals(_password, _savedPassword) || _pendingInput is not null);
+        && (_isRecovered || !ReferenceEquals(_undo.LastOrDefault(), _savedEdit) || !ReferenceEquals(_password, _savedPassword) || _pendingInput is not null);
 
     public bool CanUndo => _undo.Count > 0 && !IsBusy;
 

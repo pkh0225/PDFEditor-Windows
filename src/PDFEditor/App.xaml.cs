@@ -21,11 +21,16 @@ public partial class App : Application
             return;
         }
 
-        var windows = new WindowManager(AppSettings.Load(AppSettings.DefaultPath));
+        // 문서 전체의 사본이므로 다른 PC로 동기화되는 Roaming이 아니라 Local에 둔다.
+        string recovery = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PDFEditor", "Recovery");
+        var windows = new WindowManager(AppSettings.Load(AppSettings.DefaultPath), recovery);
         var window = windows.CreateWindow();
         window.Show();
         _instance?.Listen(received => Dispatcher.InvokeAsync(() => windows.ActivateAndOpenAsync(received)));
+        // 먼저 켜진 앱에 연결하지 못한 채 켜졌으면, 그 앱이 쓰고 있는 사본을 건드리지 않는다.
+        if (_instance is not null) await windows.OfferRecoveryAsync(window);
         await windows.OpenAllAsync(paths, window);
+        await windows.Updates.CheckOnLaunchAsync(() => windows.ActiveWindow);
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -85,6 +85,9 @@ internal sealed class PdfFile
 
     public PdfMap Trailer { get; }
 
+    /// <summary>파일에 있는 모든 개체의 번호.</summary>
+    public IReadOnlyCollection<int> Numbers => _offsets.Keys;
+
     public PdfMap Catalog => Resolve(Trailer["/Root"]) as PdfMap ?? throw Broken();
 
     private static InvalidDataException Broken() => new("PDF의 구조를 해석할 수 없어 저장하지 못했습니다.");
@@ -100,6 +103,25 @@ internal sealed class PdfFile
             value = Get(reference.Number);
         }
         return value;
+    }
+
+    /// <summary>다른 파일에서도 쓸 수 있도록, 가리키는 개체를 모두 값으로 바꾼 사본을 만든다.</summary>
+    public object Detach(object value, int depth = 0)
+    {
+        if (depth > MaximumDepth) throw Broken();
+        switch (Resolve(value))
+        {
+            case PdfMap map:
+                var copy = new PdfMap();
+                foreach (var (key, item) in map.Items) copy.Append(key, Detach(item, depth + 1));
+                return copy;
+            case List<object> list:
+                return list.Select(item => Detach(item, depth + 1)).ToList();
+            case { } simple and not PdfStream:
+                return simple;
+            default:
+                throw Broken();
+        }
     }
 
     public object? Get(int number)
@@ -375,6 +397,8 @@ internal sealed class PdfFile
             Write(output, "\r\nendobj\r\n");
             trailer["/Encrypt"] = encrypt;
         }
+        // 옛 방식의 암호는 파일 식별자까지 맞아야 열린다.
+        if (security?.Identifier is { } identifier) trailer["/ID"] = identifier;
         trailer["/ID"] ??= new List<object> { RandomNumberGenerator.GetBytes(16), RandomNumberGenerator.GetBytes(16) };
         int size = places.Keys.Last() + 1;
         trailer["/Size"] = PdfToken.Of(size);
@@ -472,7 +496,7 @@ internal sealed class PdfFile
                 break;
             case PdfStream stream:
                 var data = stream.Data;
-                if (cipher is { } used && !HasOwnCipher(stream.Map)) data = used.Encrypt(data.Span);
+                if (cipher is { } used && !HasOwnCipher(stream.Map) && !(used.Security.SkipsMetadata && stream.Map.Is("/Type", "/Metadata"))) data = used.Encrypt(data.Span);
                 var header = new PdfMap(stream.Map) { ["/Length"] = PdfToken.Of(data.Length) };
                 WriteValue(output, header, cipher);
                 Write(output, "stream\r\n");

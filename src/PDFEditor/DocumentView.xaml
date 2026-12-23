@@ -148,6 +148,10 @@
                             Style="{StaticResource IconButton}" ToolTip="페이지 자르기: 현재 페이지에서 표시할 영역을 고릅니다." />
                     <Button AutomationProperties.Name="페이지 크기 변경" Click="OnResize" Content="&#xE9A6;"
                             Style="{StaticResource IconButton}" ToolTip="페이지 크기 변경: 선택한 페이지의 용지 크기와 방향을 바꿉니다." />
+                    <Button AutomationProperties.Name="기울기 맞추기" Click="OnStraighten" Style="{StaticResource ToolButton}"
+                            ToolTip="기울기 맞추기: 글자가 있는 페이지를 찾아 기울어져 있으면 수평으로 돌립니다.">
+                        <Path Data="M2.5,5.5 L12,2.5 L13.5,8 L4,11 Z M1,14.5 H15" Style="{StaticResource ToolShape}" />
+                    </Button>
                 </WrapPanel>
                 <WrapPanel x:Name="Tools" Margin="8,0,8,4" HorizontalAlignment="Center" DockPanel.Dock="Top">
                     <ToggleButton AutomationProperties.Name="텍스트" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Text}"

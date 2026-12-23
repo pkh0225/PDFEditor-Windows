@@ -83,6 +83,24 @@ public partial class DocumentView
         await _model.ResizeAsync(targets, choice.Paper, choice.FitsContent);
     });
 
+    private async void OnStraighten(object sender, RoutedEventArgs e) => await RunAsync(() =>
+    {
+        var targets = SelectedPages;
+        if (targets.Count == 0) return Task.CompletedTask;
+        _model.RequireModification();
+        string? problem = null;
+        try
+        {
+            ProgressWindow.Run(OwnerWindow, "기울기를 맞추는 중…", async (progress, token) => problem = await _model.StraightenAsync(targets, progress, token));
+        }
+        catch (OperationCanceledException)
+        {
+            // 취소하면 아무 페이지도 바꾸지 않는다.
+            return Task.CompletedTask;
+        }
+        return problem is null ? Task.CompletedTask : throw new EditException(problem);
+    });
+
     // ---- 우클릭 메뉴 ----
 
     private void OnPagesContextMenuOpening(object sender, ContextMenuEventArgs e)
@@ -220,7 +238,7 @@ public partial class DocumentView
                     if (await WindowManager.UnlockAsync(data, name, OwnerWindow) is not { } document) return;
                     added.Add((document, null));
                     if (document.PageCount == 1) continue;
-                    if (PagePickerWindow.Ask(OwnerWindow, document, name) is not { } indices) return;
+                    if (PagePickerWindow.Ask(OwnerWindow, document.Pages, name, "추가할 페이지를 선택하세요", "추가") is not { } indices) return;
                     added[^1] = (document, indices);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or OverflowException)
