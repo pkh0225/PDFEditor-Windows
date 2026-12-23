@@ -1,0 +1,534 @@
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using PDFEditor.Pdfium;
+
+namespace PDFEditor.Controls;
+
+/// <summary>
+/// 페이지를 세로로 이어 보여 주는 화면. <see cref="ScrollViewer"/> 안에 <c>CanContentScroll="True"</c>로 넣어 쓴다.
+/// 보이는 페이지만 그리고, 배율이 커서 한 장이 너무 클 때는 보이는 부분만 그린다.
+/// </summary>
+public sealed class PdfView : FrameworkElement, IScrollInfo
+{
+    public const double MinimumScale = 0.001;
+    public const double MaximumScale = 8;
+
+    private const double Gap = 12;
+    private const double PointToDip = 96.0 / 72.0;
+    /// <summary>이보다 큰 페이지는 보이는 부분만 그린다. 한 장에 약 80MB를 넘지 않게 한다.</summary>
+    private const long MaximumFullPixels = 20_000_000;
+    /// <summary>이보다 작은 페이지만 화면에 나오기 전에 미리 그린다.</summary>
+    private const long MaximumPrefetchPixels = 8_000_000;
+    private static readonly double[] ZoomSteps = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
+
+    private static readonly DependencyPropertyKey ZoomPercentKey = DependencyProperty.RegisterReadOnly(
+        nameof(ZoomPercent), typeof(int), typeof(PdfView), new PropertyMetadata(100));
+    private static readonly DependencyPropertyKey IsFitToWidthKey = DependencyProperty.RegisterReadOnly(
+        nameof(IsFitToWidth), typeof(bool), typeof(PdfView), new PropertyMetadata(true));
+
+    public static readonly DependencyProperty ZoomPercentProperty = ZoomPercentKey.DependencyProperty;
+    public static readonly DependencyProperty IsFitToWidthProperty = IsFitToWidthKey.DependencyProperty;
+    public static readonly DependencyProperty BackgroundProperty = Panel.BackgroundProperty.AddOwner(
+        typeof(PdfView), new FrameworkPropertyMetadata(Brushes.Transparent, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty PageBorderBrushProperty = DependencyProperty.Register(
+        nameof(PageBorderBrush), typeof(Brush), typeof(PdfView),
+        new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>그려 둔 그림. Region은 페이지 전체를 FullWidth × FullHeight로 봤을 때 그림이 차지하는 자리다.</summary>
+    private readonly record struct Rendered(BitmapSource Image, int FullWidth, int FullHeight, Int32Rect Region);
+
+    private sealed record Request(int FullWidth, int FullHeight, Int32Rect Region, CancellationTokenSource Cancellation);
+
+    private readonly Dictionary<int, Rendered> _rendered = [];
+    private readonly Dictionary<int, Request> _requests = [];
+    private readonly DispatcherTimer _refitTimer;
+    private PdfDocument? _document;
+    private double[] _tops = [];
+    private Size _extent;
+    private Size _viewport;
+    private Vector _offset;
+    private double _scale = 1;
+    private double _dpi = 1;
+    private double _fittedViewportWidth;
+    private int _fittedPage = -1;
+
+    public PdfView()
+    {
+        Focusable = true;
+        FocusVisualStyle = null;
+        ClipToBounds = true;
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
+        _refitTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) };
+        _refitTimer.Tick += (_, _) =>
+        {
+            _refitTimer.Stop();
+            if (IsFitToWidth && CurrentPageIndex != _fittedPage) ApplyFit();
+        };
+        Loaded += (_, _) => UpdateRenders();
+        Unloaded += (_, _) =>
+        {
+            _refitTimer.Stop();
+            ReleaseImages();
+        };
+    }
+
+    /// <summary>보고 있는 페이지가 바뀌었다.</summary>
+    public event EventHandler? CurrentPageChanged;
+
+    /// <summary>페이지를 다 그리기 전에 대신 보여 줄 작은 그림을 찾는다.</summary>
+    public Func<int, ImageSource?>? PlaceholderProvider { get; set; }
+
+    public PdfDocument? Document
+    {
+        get => _document;
+        set
+        {
+            if (ReferenceEquals(_document, value)) return;
+            _document = value;
+            ReleaseImages();
+            _offset = default;
+            _fittedPage = -1;
+            _fittedViewportWidth = 0;
+            SetCurrentPage(0);
+            Relayout();
+            // 문서를 열 때는 항상 창 너비에 맞춘 보기로 시작한다.
+            FitToWidth();
+            InvalidateVisual();
+            ScrollOwner?.InvalidateScrollInfo();
+        }
+    }
+
+    public int CurrentPageIndex { get; private set; }
+
+    public int ZoomPercent => (int)GetValue(ZoomPercentProperty);
+
+    public bool IsFitToWidth => (bool)GetValue(IsFitToWidthProperty);
+
+    public Brush Background
+    {
+        get => (Brush)GetValue(BackgroundProperty);
+        set => SetValue(BackgroundProperty, value);
+    }
+
+    public Brush PageBorderBrush
+    {
+        get => (Brush)GetValue(PageBorderBrushProperty);
+        set => SetValue(PageBorderBrushProperty, value);
+    }
+
+    private int PageCount => _document?.PageCount ?? 0;
+
+    // ---- 이동과 확대/축소 ----
+
+    /// <summary>페이지의 맨 위가 화면 맨 위에 오게 옮긴다.</summary>
+    public void GoToPage(int index)
+    {
+        if (PageCount == 0) return;
+        index = Math.Clamp(index, 0, PageCount - 1);
+        SetCurrentPage(index);
+        ScrollTo(_offset.X, _tops[index] - Gap);
+        ScheduleRefit();
+    }
+
+    public void ZoomIn() => ZoomTo(ZoomSteps.FirstOrDefault(step => step > _scale + 0.005, MaximumScale));
+
+    public void ZoomOut() => ZoomTo(ZoomSteps.LastOrDefault(step => step < _scale - 0.005, ZoomSteps[0]));
+
+    /// <summary>화면 가운데를 기준으로 배율을 바꾼다. 1이 실제 크기(100%)다.</summary>
+    public void ZoomTo(double scale) => ZoomTo(scale, new Point(_viewport.Width / 2, _viewport.Height / 2));
+
+    private void ZoomTo(double scale, Point anchor)
+    {
+        SetValue(IsFitToWidthKey, false);
+        SetScale(scale, anchor);
+        UpdateCurrentPage();
+    }
+
+    /// <summary>보고 있는 페이지의 너비를 창에 맞춘다. 창 크기가 바뀌어도 유지된다.</summary>
+    public void FitToWidth()
+    {
+        SetValue(IsFitToWidthKey, true);
+        ApplyFit();
+    }
+
+    private void ApplyFit()
+    {
+        double available = _viewport.Width - Gap * 2;
+        if (_document is not { } document || available <= 0) return;
+        int page = Math.Min(CurrentPageIndex, document.PageCount - 1);
+        _fittedPage = page;
+        _fittedViewportWidth = _viewport.Width;
+        // 페이지의 맨 위가 보이면 그 자리를, 아니면 화면 맨 위를 고정한다.
+        double top = _tops[page] - _offset.Y;
+        double anchor = top >= 0 && top < _viewport.Height ? top : 0;
+        SetScale(available / (document.PageSizes[page].Width * PointToDip), new Point(_viewport.Width / 2, anchor));
+        // 더 넓은 페이지가 섞여 있으면 전체 너비가 창보다 크다. 모든 페이지가 가운데 정렬이므로 가운데를 보여 준다.
+        ScrollTo(MaximumOffset.X / 2, _offset.Y);
+    }
+
+    /// <summary>크기가 다른 페이지로 넘어가면 잠시 뒤 다시 맞춘다. 스크롤하는 동안 배율이 계속 바뀌지 않게 한다.</summary>
+    private void ScheduleRefit()
+    {
+        _refitTimer.Stop();
+        if (IsFitToWidth && CurrentPageIndex != _fittedPage) _refitTimer.Start();
+    }
+
+    /// <summary><paramref name="anchor"/> 아래에 있던 문서의 지점이 같은 자리에 남도록 배율을 바꾼다.</summary>
+    private void SetScale(double scale, Point anchor)
+    {
+        scale = Math.Clamp(scale, MinimumScale, MaximumScale);
+        if (PageCount == 0 || Math.Abs(scale - _scale) < 0.00001)
+        {
+            SetValue(ZoomPercentKey, (int)Math.Round(_scale * 100));
+            return;
+        }
+
+        double contentY = anchor.Y + _offset.Y;
+        int page = PageAt(contentY);
+        var before = PageRect(page);
+        // 페이지 사이 여백은 배율과 관계없이 크기가 같으므로 페이지 안의 위치만 비율로 옮긴다.
+        double insideY = Math.Clamp(contentY - _tops[page], 0, before.Height);
+        double outsideY = contentY - _tops[page] - insideY;
+        double ratioX = (anchor.X - before.X) / before.Width;
+
+        _scale = scale;
+        SetValue(ZoomPercentKey, (int)Math.Round(scale * 100));
+        Relayout();
+        var after = PageRect(page);
+        double contentX = after.X + _offset.X + ratioX * after.Width;
+        ScrollTo(contentX - anchor.X, _tops[page] + insideY / before.Height * after.Height + outsideY - anchor.Y);
+        InvalidateVisual();
+        UpdateRenders();
+        ScrollOwner?.InvalidateScrollInfo();
+    }
+
+    private void SetCurrentPage(int index)
+    {
+        if (CurrentPageIndex == index) return;
+        CurrentPageIndex = index;
+        CurrentPageChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>사용자가 스크롤하거나 배율을 바꾼 뒤, 화면 가운데에 있는 페이지를 현재 페이지로 삼는다.</summary>
+    private void UpdateCurrentPage()
+    {
+        if (PageCount == 0) return;
+        // 맨 위나 맨 아래까지 스크롤하면 가운데에 오지 못하는 작은 페이지도 고를 수 있게 한다.
+        if (_offset.Y <= 0) SetCurrentPage(0);
+        else if (_offset.Y >= MaximumOffset.Y) SetCurrentPage(PageCount - 1);
+        else SetCurrentPage(PageAt(_offset.Y + _viewport.Height / 2));
+        ScheduleRefit();
+    }
+
+    // ---- 배치 ----
+
+    private (int Width, int Height) PixelSize(int page)
+    {
+        if (_document is not { } document) return (1, 1);
+        double factor = PointToDip * _scale * _dpi;
+        var size = document.PageSizes[page];
+        return (Math.Max((int)Math.Round(size.Width * factor), 1), Math.Max((int)Math.Round(size.Height * factor), 1));
+    }
+
+    private void Relayout()
+    {
+        _tops = new double[PageCount];
+        double y = Gap;
+        double widest = 0;
+        for (int page = 0; page < _tops.Length; page++)
+        {
+            var (width, height) = PixelSize(page);
+            _tops[page] = Snap(y);
+            y = _tops[page] + height / _dpi + Gap;
+            widest = Math.Max(widest, width / _dpi);
+        }
+        double contentWidth = widest + Gap * 2;
+        // 너비에 맞출 때 반올림 오차로 가로 스크롤 막대가 생기지 않게 한다.
+        if (contentWidth <= _viewport.Width + 1) contentWidth = _viewport.Width;
+        _extent = new Size(contentWidth, PageCount == 0 ? 0 : y);
+    }
+
+    private double Snap(double value) => Math.Round(value * _dpi) / _dpi;
+
+    /// <summary>화면 좌표로 나타낸 페이지 자리.</summary>
+    private Rect PageRect(int page)
+    {
+        var (width, height) = PixelSize(page);
+        double contentWidth = Math.Max(_extent.Width, _viewport.Width);
+        double x = Snap((contentWidth - width / _dpi) / 2) - _offset.X;
+        return new Rect(x, _tops[page] - _offset.Y, width / _dpi, height / _dpi);
+    }
+
+    /// <summary>문서의 세로 위치에 있는 페이지. 페이지 사이 여백은 위 페이지에 속한다.</summary>
+    private int PageAt(double contentY)
+    {
+        int found = Array.BinarySearch(_tops, contentY);
+        if (found < 0) found = ~found - 1;
+        return Math.Clamp(found, 0, Math.Max(_tops.Length - 1, 0));
+    }
+
+    private Vector MaximumOffset => new(
+        Math.Max(_extent.Width - _viewport.Width, 0), Math.Max(_extent.Height - _viewport.Height, 0));
+
+    private bool ScrollTo(double x, double y)
+    {
+        var maximum = MaximumOffset;
+        var next = new Vector(Snap(Math.Clamp(x, 0, maximum.X)), Snap(Math.Clamp(y, 0, maximum.Y)));
+        if (next == _offset) return false;
+        _offset = next;
+        InvalidateVisual();
+        UpdateRenders();
+        ScrollOwner?.InvalidateScrollInfo();
+        return true;
+    }
+
+    private void ScrollByUser(double x, double y)
+    {
+        if (ScrollTo(x, y)) UpdateCurrentPage();
+    }
+
+    protected override Size MeasureOverride(Size availableSize) => new(
+        double.IsInfinity(availableSize.Width) ? _extent.Width : availableSize.Width,
+        double.IsInfinity(availableSize.Height) ? _extent.Height : availableSize.Height);
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        if (finalSize == _viewport && dpi == _dpi) return finalSize;
+        _viewport = finalSize;
+        _dpi = dpi;
+        Relayout();
+        if (IsFitToWidth && Math.Abs(_viewport.Width - _fittedViewportWidth) > 0.5) ApplyFit();
+        // 창이 커져 문서 끝을 넘어선 위치를 되돌린다.
+        ScrollTo(_offset.X, _offset.Y);
+        InvalidateVisual();
+        UpdateRenders();
+        ScrollOwner?.InvalidateScrollInfo();
+        return finalSize;
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        InvalidateArrange();
+    }
+
+    // ---- 그리기 ----
+
+    protected override void OnRender(DrawingContext drawingContext)
+    {
+        drawingContext.DrawRectangle(Background, null, new Rect(RenderSize));
+        if (PageCount == 0) return;
+        var border = new Pen(PageBorderBrush, 1 / _dpi);
+        border.Freeze();
+        int last = PageAt(_offset.Y + _viewport.Height);
+        for (int page = PageAt(_offset.Y); page <= last; page++)
+        {
+            var rect = PageRect(page);
+            var outline = rect;
+            outline.Inflate(0.5 / _dpi, 0.5 / _dpi);
+            drawingContext.DrawRectangle(Brushes.White, border, outline);
+            bool hasImage = _rendered.TryGetValue(page, out var rendered);
+            if ((!hasImage || rendered.Region.Width < rendered.FullWidth || rendered.Region.Height < rendered.FullHeight)
+                && PlaceholderProvider?.Invoke(page) is { } placeholder)
+            {
+                drawingContext.DrawImage(placeholder, rect);
+            }
+            if (!hasImage) continue;
+            double scaleX = rect.Width / rendered.FullWidth;
+            double scaleY = rect.Height / rendered.FullHeight;
+            drawingContext.DrawImage(rendered.Image, new Rect(
+                rect.X + rendered.Region.X * scaleX, rect.Y + rendered.Region.Y * scaleY,
+                rendered.Region.Width * scaleX, rendered.Region.Height * scaleY));
+        }
+    }
+
+    private void ReleaseImages()
+    {
+        foreach (var request in _requests.Values) request.Cancellation.Cancel();
+        _requests.Clear();
+        _rendered.Clear();
+    }
+
+    /// <summary>보이는 페이지를 지금 배율로 그리도록 요청하고, 멀어진 페이지의 그림을 버린다.</summary>
+    private void UpdateRenders()
+    {
+        if (PageCount == 0 || !IsLoaded || _viewport.Width <= 0 || _viewport.Height <= 0) return;
+        int first = PageAt(_offset.Y);
+        int last = PageAt(_offset.Y + _viewport.Height);
+        foreach (int page in _rendered.Keys.Where(page => page < first - 1 || page > last + 1).ToArray()) _rendered.Remove(page);
+        foreach (int page in _requests.Keys.Where(page => page < first - 1 || page > last + 1).ToArray()) CancelRequest(page);
+
+        for (int page = first; page <= last; page++) EnsureRendered(page, true);
+        if (last + 1 < PageCount) EnsureRendered(last + 1, false);
+        if (first > 0) EnsureRendered(first - 1, false);
+    }
+
+    private void EnsureRendered(int page, bool isVisible)
+    {
+        if (_document is not { } document) return;
+        var (width, height) = PixelSize(page);
+        long pixels = (long)width * height;
+        if (!isVisible && pixels > MaximumPrefetchPixels) return;
+
+        var needed = new Int32Rect(0, 0, width, height);
+        var region = needed;
+        if (pixels > MaximumFullPixels)
+        {
+            needed = VisibleRegion(page, width, height, 0);
+            if (needed.Width <= 0 || needed.Height <= 0) return;
+            // 조금 스크롤할 때마다 다시 그리지 않도록 주변까지 그린다.
+            region = VisibleRegion(page, width, height, 0.5);
+        }
+
+        if (_rendered.TryGetValue(page, out var rendered)
+            && rendered.FullWidth == width && rendered.FullHeight == height && Contains(rendered.Region, needed))
+        {
+            CancelRequest(page);
+            return;
+        }
+        if (_requests.TryGetValue(page, out var pending)
+            && pending.FullWidth == width && pending.FullHeight == height && Contains(pending.Region, needed)) return;
+
+        CancelRequest(page);
+        var request = new Request(width, height, region, new CancellationTokenSource());
+        _requests[page] = request;
+        _ = RenderAsync(document, page, request);
+    }
+
+    private async Task RenderAsync(PdfDocument document, int page, Request request)
+    {
+        try
+        {
+            var image = await document.RenderAsync(
+                page, request.FullWidth, request.FullHeight, request.Region, request.Cancellation.Token);
+            if (image is null || request.Cancellation.IsCancellationRequested) return;
+            _rendered[page] = new Rendered(image, request.FullWidth, request.FullHeight, request.Region);
+            InvalidateVisual();
+        }
+        catch (OperationCanceledException)
+        {
+            // 스크롤하거나 배율을 바꿔 더는 필요 없는 요청이다.
+        }
+        finally
+        {
+            if (_requests.TryGetValue(page, out var current) && ReferenceEquals(current, request)) _requests.Remove(page);
+            request.Cancellation.Dispose();
+        }
+    }
+
+    private void CancelRequest(int page)
+    {
+        if (_requests.Remove(page, out var request)) request.Cancellation.Cancel();
+    }
+
+    private Int32Rect VisibleRegion(int page, int width, int height, double margin)
+    {
+        var visible = new Rect(_viewport);
+        visible.Inflate(_viewport.Width * margin, _viewport.Height * margin);
+        var rect = PageRect(page);
+        int left = Math.Clamp((int)Math.Floor((visible.Left - rect.X) * _dpi), 0, width);
+        int top = Math.Clamp((int)Math.Floor((visible.Top - rect.Y) * _dpi), 0, height);
+        int right = Math.Clamp((int)Math.Ceiling((visible.Right - rect.X) * _dpi), 0, width);
+        int bottom = Math.Clamp((int)Math.Ceiling((visible.Bottom - rect.Y) * _dpi), 0, height);
+        return new Int32Rect(left, top, right - left, bottom - top);
+    }
+
+    private static bool Contains(Int32Rect outer, Int32Rect inner) =>
+        inner.X >= outer.X && inner.Y >= outer.Y
+        && inner.X + inner.Width <= outer.X + outer.Width && inner.Y + inner.Height <= outer.Y + outer.Height;
+
+    // ---- 입력 ----
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        Focus();
+    }
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        e.Handled = true;
+        // 터치패드는 120보다 작은 값을 자주 보내므로 값에 비례해 움직인다.
+        double notches = e.Delta / 120.0;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            ZoomTo(_scale * Math.Pow(1.15, notches), e.GetPosition(this));
+            return;
+        }
+        int lines = SystemParameters.WheelScrollLines;
+        double step = lines < 0 ? _viewport.Height : lines * 32;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) ScrollByUser(_offset.X - notches * step, _offset.Y);
+        else ScrollByUser(_offset.X, _offset.Y - notches * step);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        switch (e.Key)
+        {
+            case Key.Home:
+                ScrollByUser(_offset.X, 0);
+                break;
+            case Key.End:
+                ScrollByUser(_offset.X, double.MaxValue);
+                break;
+            case Key.Space when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):
+                PageUp();
+                break;
+            case Key.Space:
+                PageDown();
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new PdfViewAutomationPeer(this);
+
+    private sealed class PdfViewAutomationPeer(PdfView owner) : FrameworkElementAutomationPeer(owner)
+    {
+        protected override string GetClassNameCore() => nameof(PdfView);
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Document;
+        protected override string GetNameCore() => $"PDF 문서, {owner.PageCount}페이지 중 {owner.CurrentPageIndex + 1}페이지";
+    }
+
+    // ---- IScrollInfo ----
+
+    public bool CanVerticallyScroll { get; set; }
+    public bool CanHorizontallyScroll { get; set; }
+    public double ExtentWidth => _extent.Width;
+    public double ExtentHeight => _extent.Height;
+    public double ViewportWidth => _viewport.Width;
+    public double ViewportHeight => _viewport.Height;
+    public double HorizontalOffset => _offset.X;
+    public double VerticalOffset => _offset.Y;
+    public ScrollViewer? ScrollOwner { get; set; }
+
+    private const double LineStep = 48;
+
+    public void LineUp() => ScrollByUser(_offset.X, _offset.Y - LineStep);
+    public void LineDown() => ScrollByUser(_offset.X, _offset.Y + LineStep);
+    public void LineLeft() => ScrollByUser(_offset.X - LineStep, _offset.Y);
+    public void LineRight() => ScrollByUser(_offset.X + LineStep, _offset.Y);
+    public void PageUp() => ScrollByUser(_offset.X, _offset.Y - _viewport.Height * 0.9);
+    public void PageDown() => ScrollByUser(_offset.X, _offset.Y + _viewport.Height * 0.9);
+    public void PageLeft() => ScrollByUser(_offset.X - _viewport.Width * 0.9, _offset.Y);
+    public void PageRight() => ScrollByUser(_offset.X + _viewport.Width * 0.9, _offset.Y);
+    public void MouseWheelUp() => LineUp();
+    public void MouseWheelDown() => LineDown();
+    public void MouseWheelLeft() => LineLeft();
+    public void MouseWheelRight() => LineRight();
+    public void SetHorizontalOffset(double offset) => ScrollByUser(offset, _offset.Y);
+    public void SetVerticalOffset(double offset) => ScrollByUser(_offset.X, offset);
+
+    public Rect MakeVisible(Visual visual, Rect rectangle) => rectangle;
+}

@@ -1,0 +1,34 @@
+using System.Windows.Input;
+
+namespace PDFEditor;
+
+/// <summary>메뉴, 도구 막대, 단축키가 함께 쓰는 명령. <see cref="MainWindow"/>가 처리한다.</summary>
+public static class AppCommands
+{
+    public static RoutedUICommand New { get; } = Create("새 PDF 만들기", nameof(New), new KeyGesture(Key.N, ModifierKeys.Control));
+    public static RoutedUICommand NewTab { get; } = Create("새 탭", nameof(NewTab), new KeyGesture(Key.T, ModifierKeys.Control));
+    public static RoutedUICommand NewWindow { get; } = Create("새 창", nameof(NewWindow), new KeyGesture(Key.N, ModifierKeys.Control | ModifierKeys.Shift));
+    public static RoutedUICommand Open { get; } = Create("열기…", nameof(Open), new KeyGesture(Key.O, ModifierKeys.Control));
+    public static RoutedUICommand CloseTab { get; } = Create("탭 닫기", nameof(CloseTab), new KeyGesture(Key.W, ModifierKeys.Control));
+    public static RoutedUICommand Save { get; } = Create("저장", nameof(Save), new KeyGesture(Key.S, ModifierKeys.Control));
+    public static RoutedUICommand SaveAs { get; } = Create("새 이름으로 저장…", nameof(SaveAs), new KeyGesture(Key.S, ModifierKeys.Control | ModifierKeys.Shift));
+    public static RoutedUICommand Exit { get; } = Create("끝내기", nameof(Exit));
+
+    public static RoutedUICommand ZoomIn { get; } = Create("확대", nameof(ZoomIn),
+        new KeyGesture(Key.OemPlus, ModifierKeys.Control, "Ctrl++"), new KeyGesture(Key.Add, ModifierKeys.Control),
+        new KeyGesture(Key.OemPlus, ModifierKeys.Control | ModifierKeys.Shift));
+    public static RoutedUICommand ZoomOut { get; } = Create("축소", nameof(ZoomOut),
+        new KeyGesture(Key.OemMinus, ModifierKeys.Control, "Ctrl+-"), new KeyGesture(Key.Subtract, ModifierKeys.Control));
+    public static RoutedUICommand ActualSize { get; } = Create("실제 크기", nameof(ActualSize),
+        new KeyGesture(Key.D0, ModifierKeys.Control, "Ctrl+0"), new KeyGesture(Key.NumPad0, ModifierKeys.Control));
+    public static RoutedUICommand FitWidth { get; } = Create("창 너비에 맞추기", nameof(FitWidth),
+        new KeyGesture(Key.D9, ModifierKeys.Control, "Ctrl+9"), new KeyGesture(Key.NumPad9, ModifierKeys.Control));
+
+    public static RoutedUICommand NextTab { get; } = Create("다음 탭", nameof(NextTab), new KeyGesture(Key.Tab, ModifierKeys.Control));
+    public static RoutedUICommand PreviousTab { get; } = Create("이전 탭", nameof(PreviousTab), new KeyGesture(Key.Tab, ModifierKeys.Control | ModifierKeys.Shift));
+    public static RoutedUICommand DetachTab { get; } = Create("탭을 새 창으로 이동", nameof(DetachTab));
+    public static RoutedUICommand ToggleTabStrip { get; } = Create("탭 막대 표시", nameof(ToggleTabStrip));
+
+    private static RoutedUICommand Create(string text, string name, params InputGesture[] gestures) =>
+        new(text, name, typeof(AppCommands), new InputGestureCollection(gestures));
+}

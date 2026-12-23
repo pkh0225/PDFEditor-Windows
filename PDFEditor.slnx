@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PDFEditor/PDFEditor.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PDFEditor.Tests/PDFEditor.Tests.csproj" />
+  </Folder>
+</Solution>
