@@ -29,6 +29,9 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
     private const long MaximumPrefetchPixels = 8_000_000;
     private static readonly double[] ZoomSteps = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
 
+    /// <summary>확대/축소 슬라이더의 양 끝 배율이 몇 배 차이인지를 로그로 나타낸 값.</summary>
+    private static readonly double ZoomRange = Math.Log(ZoomSteps[^1] / ZoomSteps[0]);
+
     private static readonly DependencyPropertyKey ZoomPercentKey = DependencyProperty.RegisterReadOnly(
         nameof(ZoomPercent), typeof(int), typeof(PdfView), new PropertyMetadata(100));
     private static readonly DependencyPropertyKey IsFitToWidthKey = DependencyProperty.RegisterReadOnly(
@@ -187,6 +190,21 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
 
     /// <summary>화면 가운데를 기준으로 배율을 바꾼다. 1이 실제 크기(100%)다.</summary>
     public void ZoomTo(double scale) => ZoomTo(scale, new Point(_viewport.Width / 2, _viewport.Height / 2));
+
+    /// <summary>
+    /// 확대/축소 슬라이더의 위치(0~1). 배율의 로그에 비례해 낮은 배율도 고르게 조절된다.
+    /// 너비 맞춤 등으로 배율이 슬라이더 범위를 벗어나면 가까운 끝으로 본다.
+    /// </summary>
+    public double ZoomPosition
+    {
+        get => Math.Clamp(Math.Log(_scale / ZoomSteps[0]) / ZoomRange, 0, 1);
+        set
+        {
+            double scale = ZoomSteps[0] * Math.Exp(Math.Clamp(value, 0, 1) * ZoomRange);
+            // 100% 근처에서는 정확히 100%에 맞춘다.
+            ZoomTo(Math.Abs(scale - 1) < 0.04 ? 1 : scale);
+        }
+    }
 
     private void ZoomTo(double scale, Point anchor)
     {

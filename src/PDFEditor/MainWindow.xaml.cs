@@ -14,6 +14,11 @@ namespace PDFEditor;
 /// <summary>문서 탭을 담는 창. 메뉴와 단축키 명령을 처리한다.</summary>
 public partial class MainWindow : Window
 {
+    /// <summary>왼쪽 패널이 기본 너비일 때 도구 막대와 본문이 모두 들어가는 창 너비.</summary>
+    private const double NarrowestWidth = 720;
+    /// <summary>주석 목록까지 열었을 때 모두 들어가는 창 너비.</summary>
+    private const double NarrowestWidthWithList = 830;
+
     private readonly WindowManager _manager;
     private readonly Dictionary<DocumentViewModel, DocumentView> _views = [];
     /// <summary>편집 내용을 버릴지 묻는 중인가. 그동안 다시 닫기를 눌러도 창이 두 번 뜨지 않게 한다.</summary>
@@ -112,7 +117,10 @@ public partial class MainWindow : Window
 
     public void AddTab(DocumentViewModel tab, DocumentView? view = null)
     {
-        _views[tab] = view ?? new DocumentView(tab, _manager);
+        view ??= new DocumentView(tab, _manager);
+        // 화면은 다른 창으로 옮겨질 수 있으므로 탭을 뺄 때 구독을 해제한다.
+        view.AnnotationListToggled += OnAnnotationListToggled;
+        _views[tab] = view;
         Tabs.Add(tab);
     }
 
@@ -123,8 +131,14 @@ public partial class MainWindow : Window
         if (index < 0) return;
         if (SelectedTab == tab && Tabs.Count > 1) SelectedTab = Tabs[index == Tabs.Count - 1 ? index - 1 : index + 1];
         Tabs.Remove(tab);
-        _views.Remove(tab);
+        if (_views.Remove(tab, out var view)) view.AnnotationListToggled -= OnAnnotationListToggled;
     }
+
+    private void OnAnnotationListToggled(object? sender, EventArgs e) => UpdateMinimumWidth();
+
+    /// <summary>주석 목록이 열린 탭을 볼 때는 창을 더 넓게 유지한다.</summary>
+    private void UpdateMinimumWidth() =>
+        MinWidth = ActiveView?.IsAnnotationListShown == true ? NarrowestWidthWithList : NarrowestWidth;
 
     private async Task CloseTabAsync(DocumentViewModel? tab)
     {
@@ -159,6 +173,7 @@ public partial class MainWindow : Window
     {
         if (SelectedTab is not { } tab || !_views.TryGetValue(tab, out var view)) return;
         Host.Content = view;
+        UpdateMinimumWidth();
         SetBinding(TitleProperty, new Binding(nameof(DocumentViewModel.Title)) { Source = tab, StringFormat = "{0} - PDF 편집기" });
         TabList.ScrollIntoView(tab);
         CommandManager.InvalidateRequerySuggested();

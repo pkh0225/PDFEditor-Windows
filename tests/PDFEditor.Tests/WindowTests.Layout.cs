@@ -1,0 +1,132 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using PDFEditor.Documents;
+using PDFEditor.Services;
+
+namespace PDFEditor.Tests;
+
+/// <summary>배율 바와 좁은 창의 배치.</summary>
+public sealed partial class WindowTests
+{
+    private static async Task CheckLayoutAsync(WindowManager manager)
+    {
+        var model = new DocumentViewModel();
+        model.Load(MakeDocument(300, 310), @"C:\배치.pdf");
+        var (view, window) = Show(manager, model);
+        await Until(() => view.PdfView.ActualWidth > 0 && view.PdfView.IsFitToWidth);
+        CheckZoomBar(view);
+        await CheckNarrowWindowAsync(view, window);
+    }
+
+    /// <summary>슬라이더는 10%~800%를 오가고, 100% 근처에서는 정확히 100%가 된다.</summary>
+    private static void CheckZoomBar(DocumentView view)
+    {
+        var viewer = view.PdfView;
+        var slider = Named<Slider>(view, "ZoomSlider");
+        var box = Named<TextBox>(view, "ZoomBox");
+        // 화면이 스스로 맞춘 배율을 보여 주는 것만으로 너비 맞춤이 풀리면 안 된다.
+        Assert.Equal(viewer.ZoomPosition, slider.Value, 0.001);
+        Assert.True(viewer.IsFitToWidth);
+
+        slider.Value = 0;
+        Assert.Equal(10, viewer.ZoomPercent);
+        Assert.False(viewer.IsFitToWidth);
+        slider.Value = 1;
+        Assert.Equal(800, viewer.ZoomPercent);
+        Assert.Equal("800%", box.Text);
+        viewer.ZoomPosition = -1;
+        Assert.Equal(10, viewer.ZoomPercent);
+        viewer.ZoomPosition = 2;
+        Assert.Equal(800, viewer.ZoomPercent);
+
+        viewer.ZoomTo(1);
+        double actualSize = slider.Value;
+        Assert.Equal(0.525, actualSize, 0.01);
+        slider.Value = actualSize + 0.005;
+        Assert.Equal(100, viewer.ZoomPercent);
+        Assert.Equal(actualSize, slider.Value, 0.0001);
+        // 방향키 한 번으로도 100%에서 벗어날 수 있어야 한다.
+        foreach (int direction in new[] { 1, -1 })
+        {
+            slider.Value = actualSize + direction * slider.SmallChange;
+            Assert.NotEqual(100, viewer.ZoomPercent);
+            viewer.ZoomTo(1);
+        }
+        viewer.ZoomIn();
+        Assert.True(slider.Value > actualSize);
+
+        // 슬라이더 범위보다 작은 배율은 왼쪽 끝에 두고, 배율은 바꾸지 않는다.
+        viewer.ZoomTo(0.05);
+        Assert.Equal(0, slider.Value);
+        Assert.Equal(5, viewer.ZoomPercent);
+        viewer.FitToWidth();
+        Assert.True(viewer.IsFitToWidth);
+    }
+
+    private static async Task CheckNarrowWindowAsync(DocumentView view, Window window)
+    {
+        var editor = Named<Grid>(view, "Editor");
+        var sidebar = Named<ColumnDefinition>(view, "SidebarColumn");
+        var page = Named<ColumnDefinition>(view, "PageColumn");
+        var list = Named<ToggleButton>(view, "AnnotationListButton");
+        var zoomBar = Named<FrameworkElement>(view, "ZoomBar");
+        void CheckFits()
+        {
+            window.UpdateLayout();
+            Assert.True(editor.ColumnDefinitions.Sum(column => column.ActualWidth) <= editor.ActualWidth + 0.5, "화면이 창 밖으로 나갔습니다.");
+            Assert.True(zoomBar.DesiredSize.Width <= page.ActualWidth, $"배율 바 {zoomBar.DesiredSize.Width}, 본문 {page.ActualWidth}");
+        }
+
+        // 창 크기가 바뀌어도 왼쪽 패널은 정해 둔 너비를 지킨다.
+        sidebar.Width = new GridLength(250);
+        foreach (double width in new[] { 1400.0, 900, 1100 })
+        {
+            window.Width = width;
+            await Until(() => Math.Abs(window.ActualWidth - width) < 1);
+            CheckFits();
+            Assert.Equal(250, sidebar.ActualWidth, 1.0);
+        }
+
+        // 가장 좁은 창에서 패널을 끝까지 넓혀도 본문이 잘리지 않는다.
+        double narrowest = window.MinWidth;
+        window.Width = narrowest;
+        sidebar.Width = new GridLength(420);
+        await Until(() => Math.Abs(window.ActualWidth - narrowest) < 1);
+        CheckFits();
+        Assert.True(sidebar.ActualWidth >= 180);
+        var toolbar = Assert.IsType<DockPanel>(window.FindName("DocumentToolbar"));
+        Assert.True(toolbar.Children.OfType<FrameworkElement>().Sum(button => button.DesiredSize.Width) <= toolbar.ActualWidth, "위쪽 단추가 창보다 넓습니다.");
+
+        // 주석 목록을 열면 창이 넓어지고, 닫으면 다시 좁힐 수 있다.
+        list.IsChecked = true;
+        Assert.True(window.MinWidth > narrowest);
+        await Until(() => window.ActualWidth >= window.MinWidth - 1);
+        CheckFits();
+        Assert.True(sidebar.ActualWidth >= 180, $"왼쪽 패널 {sidebar.ActualWidth}");
+        list.IsChecked = false;
+        Assert.Equal(narrowest, window.MinWidth);
+        window.Width = narrowest + 1;
+        window.Width = narrowest;
+        await Until(() => Math.Abs(window.ActualWidth - narrowest) < 1);
+        CheckFits();
+
+        // 새 단추는 메뉴와 같은 명령을 쓴다.
+        foreach (var (name, command) in new[] { ("워터마크", AppCommands.AddWatermark), ("페이지 번호 넣기", AppCommands.AddNumbers) })
+        {
+            var button = FindButton(view, name);
+            Assert.NotNull(button);
+            Assert.Same(command, button.Command);
+            Assert.True(command.CanExecute(null, button));
+        }
+    }
+
+    private static Button? FindButton(DependencyObject root, string name)
+    {
+        if (root is Button button && AutomationProperties.GetName(button) == name) return button;
+        return Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(root))
+            .Select(index => FindButton(VisualTreeHelper.GetChild(root, index), name)).FirstOrDefault(found => found is not null);
+    }
+}

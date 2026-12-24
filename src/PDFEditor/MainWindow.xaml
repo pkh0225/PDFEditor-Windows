@@ -65,7 +65,7 @@
             </MenuItem>
         </Menu>
 
-        <DockPanel Margin="8,0,8,4" DockPanel.Dock="Top" LastChildFill="False">
+        <DockPanel x:Name="DocumentToolbar" Margin="8,0,8,4" DockPanel.Dock="Top" LastChildFill="False">
             <Button AutomationProperties.Name="새로 만들기" Command="{x:Static app:AppCommands.New}" Style="{StaticResource ToolButton}" ToolTip="흰색 A4 페이지 한 장으로 새 문서를 시작합니다. (Ctrl+N)">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE7C3;" />
@@ -78,8 +78,18 @@
                     <TextBlock Margin="6,0,0,0" Text="열기" />
                 </StackPanel>
             </Button>
-            <Button Margin="8,0,0,0" AutomationProperties.Name="실행 취소" Command="Undo" Content="&#xE7A7;" Style="{StaticResource IconButton}" ToolTip="실행 취소 (Ctrl+Z)" />
-            <Button AutomationProperties.Name="다시 실행" Command="Redo" Content="&#xE7A6;" Style="{StaticResource IconButton}" ToolTip="다시 실행 (Ctrl+Y)" />
+            <Button Margin="8,0,0,0" AutomationProperties.Name="실행 취소" Command="Undo" Style="{StaticResource ToolButton}" ToolTip="마지막 편집을 되돌립니다. (Ctrl+Z)">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE7A7;" />
+                    <TextBlock Margin="6,0,0,0" Text="실행 취소" />
+                </StackPanel>
+            </Button>
+            <Button AutomationProperties.Name="다시 실행" Command="Redo" Style="{StaticResource ToolButton}" ToolTip="되돌린 편집을 다시 적용합니다. (Ctrl+Y)">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE7A6;" />
+                    <TextBlock Margin="6,0,0,0" Text="다시 실행" />
+                </StackPanel>
+            </Button>
             <Button AutomationProperties.Name="저장" Command="{x:Static app:AppCommands.Save}" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" ToolTip="문서를 저장합니다. (Ctrl+S)">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE74E;" />

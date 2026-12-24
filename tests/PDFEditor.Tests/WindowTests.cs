@@ -382,6 +382,7 @@ public sealed partial class WindowTests
                     await CheckReadingAsync(manager);
                     await CheckFormAsync(manager);
                     await CheckThumbnailsAsync(manager);
+                    await CheckLayoutAsync(manager);
                     await CheckDialogsAsync();
                     await CheckRecoveryAsync(folder);
                 }

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using PDFEditor.Controls;
@@ -12,9 +13,14 @@ namespace PDFEditor;
 /// <summary>탭 하나의 화면. 탭을 바꿔도 스크롤 위치와 배율이 남도록 탭마다 따로 만든다.</summary>
 public partial class DocumentView : UserControl
 {
+    private const double MaximumSidebarWidth = 420;
+    private const double SplitterWidth = 6;
+
     private readonly DocumentViewModel _model;
     /// <summary>코드에서 목록 선택을 바꾸는 중인가. 그동안의 선택 알림으로 화면을 옮기지 않는다.</summary>
     private bool _isSyncingSelection;
+    /// <summary>코드에서 슬라이더를 옮기는 중인가. 그동안의 값 변경 알림으로 배율을 바꾸지 않는다.</summary>
+    private bool _isShowingZoom;
     private readonly WindowManager _manager;
     /// <summary>고른 페이지들. 편집으로 목록이 바뀌는 동안에도 유지된다.</summary>
     private HashSet<PageItem> _selection = [];
@@ -103,7 +109,31 @@ public partial class DocumentView : UserControl
     private void ShowPageNumber() =>
         PageBox.Text = _model.CurrentPage?.Number.ToString(CultureInfo.CurrentCulture) ?? "";
 
-    private void ShowZoom() => ZoomBox.Text = $"{Viewer.ZoomPercent}%";
+    private void ShowZoom()
+    {
+        ZoomBox.Text = $"{Viewer.ZoomPercent}%";
+        _isShowingZoom = true;
+        ZoomSlider.Value = Viewer.ZoomPosition;
+        _isShowingZoom = false;
+        AutomationProperties.SetItemStatus(ZoomSlider, ZoomBox.Text);
+    }
+
+    private void OnZoomSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isShowingZoom) return;
+        Viewer.ZoomPosition = e.NewValue;
+        // 100%에 맞춰졌으면 손잡이도 그 자리로 옮긴다.
+        ShowZoom();
+    }
+
+    private void OnEditorSizeChanged(object sender, SizeChangedEventArgs e) => LimitSidebar();
+
+    /// <summary>창이 좁으면 왼쪽 패널을 줄여 본문과 주석 목록이 창 밖으로 밀려나지 않게 한다. 창을 넓히면 정해 둔 너비로 돌아간다.</summary>
+    private void LimitSidebar()
+    {
+        double others = SplitterWidth + PageColumn.MinWidth + (IsAnnotationListShown ? AnnotationList.Width : 0);
+        SidebarColumn.MaxWidth = Math.Clamp(Editor.ActualWidth - others, SidebarColumn.MinWidth, MaximumSidebarWidth);
+    }
 
     private void SelectOnly(PageItem? page)
     {
