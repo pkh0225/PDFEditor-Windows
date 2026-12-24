@@ -18,7 +18,32 @@ public sealed partial class WindowTests
         var (view, window) = Show(manager, model);
         await Until(() => view.PdfView.ActualWidth > 0 && view.PdfView.IsFitToWidth);
         CheckZoomBar(view);
+        CheckLayers(view, window);
         await CheckNarrowWindowAsync(view, window);
+    }
+
+    /// <summary>도구 막대, 탭 줄, 문서의 배경이 서로 다르고, 선택한 탭은 경계선 없이 문서와 이어진다.</summary>
+    private static void CheckLayers(DocumentView view, Window window)
+    {
+        // 테스트 앱에는 테마 색이 없으므로 창에 직접 넣는다.
+        window.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/PresentationFramework.Fluent;component/Themes/Fluent.Light.xaml", UriKind.Relative),
+        });
+        window.UpdateLayout();
+        static Color ColorOf(Brush brush) => Assert.IsAssignableFrom<SolidColorBrush>(brush).Color;
+        var strip = Assert.IsType<Border>(window.FindName("TabStrip"));
+        var toolbar = Assert.IsType<DockPanel>(window.FindName("DocumentToolbar"));
+        var area = Assert.IsType<Border>(Assert.IsType<DockPanel>(toolbar.Parent).Parent);
+        var list = Assert.IsType<ListBox>(window.FindName("TabList"));
+        var item = Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem));
+        var tab = Assert.IsType<Border>(item.Template.FindName("Row", item));
+        var document = ColorOf(Assert.IsType<Grid>(view.Content).Background);
+
+        Assert.Equal(document, ColorOf(tab.Background));
+        Assert.Equal(3, new[] { document, ColorOf(strip.Background), ColorOf(area.Background) }.Distinct().Count());
+        double bottom = tab.TranslatePoint(new Point(0, tab.ActualHeight), strip).Y;
+        Assert.Equal(strip.ActualHeight, bottom, 0.5);
     }
 
     /// <summary>슬라이더는 10%~800%를 오가고, 100% 근처에서는 정확히 100%가 된다.</summary>

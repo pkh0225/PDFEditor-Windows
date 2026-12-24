@@ -47,6 +47,15 @@
         </Style.Triggers>
     </Style>
 
+    <!-- 도구 묶음 사이의 세로선 -->
+    <Style x:Key="ToolDivider" TargetType="Rectangle">
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Margin" Value="4,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Fill" Value="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+    </Style>
+
     <!-- 양식 입력 상자. 종이 위에 놓이므로 앱 테마와 관계없이 흰 바탕에 검은 글자를 쓴다. -->
     <Style x:Key="FieldControl" TargetType="Control">
         <Setter Property="Background" Value="White" />

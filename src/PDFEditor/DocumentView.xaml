@@ -9,7 +9,8 @@
         <sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarButtonHeightKey}">80</sys:Double>
         <sys:Double x:Key="{x:Static SystemParameters.HorizontalScrollBarButtonWidthKey}">80</sys:Double>
     </UserControl.Resources>
-    <Grid>
+    <!-- 선택한 탭과 같은 배경 -->
+    <Grid Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}">
         <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center">
             <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource IconFont}" FontSize="56"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="&#xE8A5;" />
@@ -30,6 +31,8 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
+            <!-- 왼쪽 패널과 너비 조절 막대의 배경 -->
+            <Border Grid.ColumnSpan="2" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}" BorderThickness="0,0,1,0" />
             <DockPanel>
                 <UniformGrid Margin="6,4" DockPanel.Dock="Top" Rows="1">
                     <RadioButton x:Name="PagesTab" Checked="OnSidebarChanged" Content="페이지" GroupName="Sidebar" IsChecked="True" Style="{StaticResource ToolToggle}"
@@ -125,6 +128,7 @@
                     </Button>
                     <Button AutomationProperties.Name="오른쪽 회전" Click="OnRotateRight" Content="&#xE7AD;"
                             Style="{StaticResource IconButton}" ToolTip="현재 페이지 또는 선택한 페이지를 오른쪽으로 90° 돌립니다." />
+                    <Rectangle Style="{StaticResource ToolDivider}" />
                     <Button AutomationProperties.Name="페이지 자르기" Click="OnCrop" Content="&#xE7A8;"
                             Style="{StaticResource IconButton}" ToolTip="페이지 자르기: 현재 페이지에서 표시할 영역을 고릅니다." />
                     <Button AutomationProperties.Name="페이지 크기 변경" Click="OnResize" Content="&#xE9A6;"
@@ -133,6 +137,7 @@
                             ToolTip="기울기 맞추기: 글자가 있는 페이지를 찾아 기울어져 있으면 수평으로 돌립니다.">
                         <Path Data="M2.5,5.5 L12,2.5 L13.5,8 L4,11 Z M1,14.5 H15" Style="{StaticResource ToolShape}" />
                     </Button>
+                    <Rectangle Style="{StaticResource ToolDivider}" />
                     <Button AutomationProperties.Name="워터마크" Command="{x:Static app:AppCommands.AddWatermark}" Style="{StaticResource ToolButton}"
                             ToolTip="워터마크: 여러 페이지에 워터마크 글자를 추가합니다.">
                         <Path Data="M8,1.5 C6,4.5 3.5,7 3.5,10 A4.5,4.5 0 0 0 12.5,10 C12.5,7 10,4.5 8,1.5 Z" Style="{StaticResource ToolShape}" />
@@ -151,6 +156,7 @@
                                   ToolTip="손글씨: 마우스로 드래그해서 그립니다.">
                         <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE76D;" />
                     </ToggleButton>
+                    <Rectangle Style="{StaticResource ToolDivider}" />
                     <ToggleButton AutomationProperties.Name="직선" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Line}"
                                   ToolTip="직선: 드래그하면 시작점과 끝점을 잇는 선을 긋습니다.">
                         <Path Data="M2,14 L14,2" Style="{StaticResource ToolShape}" />
@@ -175,6 +181,7 @@
                                   ToolTip="타원: 드래그한 두 점을 대각선으로 하는 타원을 그립니다. 안쪽 색은 색 단추의 채우기에서 고릅니다.">
                         <Path Data="M8,3.5 A7.2,4.5 0 1 1 7.99,3.5 Z" Style="{StaticResource ToolShape}" />
                     </ToggleButton>
+                    <Rectangle Style="{StaticResource ToolDivider}" />
                     <ToggleButton AutomationProperties.Name="형광펜" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Highlight}"
                                   ToolTip="형광펜: 드래그하면 시작점과 끝점을 잇는 직선으로 칠합니다.">
                         <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE7E6;" />
@@ -187,6 +194,7 @@
                                   ToolTip="메모: 클릭한 위치에 메모를 넣습니다.">
                         <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE70B;" />
                     </ToggleButton>
+                    <Rectangle Style="{StaticResource ToolDivider}" />
                     <ToggleButton x:Name="SignatureButton" AutomationProperties.Name="서명" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Signature}"
                                   ToolTip="서명: 페이지를 한 번 클릭해 넣습니다. 없으면 먼저 그립니다.">
                         <ToggleButton.ContextMenu>
@@ -202,7 +210,8 @@
                                   ToolTip="이미지: 페이지를 한 번 클릭해 올립니다. 모서리로 크기, 위 손잡이로 회전합니다.">
                         <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE8B9;" />
                     </ToggleButton>
-                    <ToggleButton x:Name="StyleButton" Margin="10,0,0,0" AutomationProperties.Name="색과 크기"
+                    <Rectangle Style="{StaticResource ToolDivider}" />
+                    <ToggleButton x:Name="StyleButton" AutomationProperties.Name="색과 크기"
                                   ToolTip="색과 크기: 새 주석의 기본 색과 크기를 고릅니다. 기존 주석은 더블클릭해서 수정합니다.">
                         <ToggleButton.Style>
                             <Style BasedOn="{StaticResource ToolToggle}" TargetType="ToggleButton">
@@ -243,7 +252,8 @@
                             </StackPanel>
                         </Border>
                     </Popup>
-                    <ToggleButton x:Name="AnnotationListButton" Margin="10,0,0,0" AutomationProperties.Name="주석 목록" Checked="OnAnnotationListToggled" Unchecked="OnAnnotationListToggled" Style="{StaticResource ToolToggle}"
+                    <Rectangle Style="{StaticResource ToolDivider}" />
+                    <ToggleButton x:Name="AnnotationListButton" AutomationProperties.Name="주석 목록" Checked="OnAnnotationListToggled" Unchecked="OnAnnotationListToggled" Style="{StaticResource ToolToggle}"
                                   ToolTip="주석 목록: 주석을 검색하고 위치를 찾아 수정하거나 삭제합니다.">
                         <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE8FD;" />
                     </ToggleButton>
@@ -288,14 +298,17 @@
                              ToolTip="배율(%)을 입력하고 Enter를 누릅니다." />
                 </StackPanel>
                 <!-- 밝은 배경이 창 끝에 붙어 보이지 않게 오른쪽을 띄운다. -->
-                <ScrollViewer x:Name="Scroller" Margin="0,0,10,0" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Auto" PanningMode="Both" VerticalScrollBarVisibility="Visible">
-                    <controls:PdfView x:Name="Viewer" Background="{DynamicResource SolidBackgroundFillColorTertiaryBrush}"
-                                      PageBorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
-                                      SelectionBrush="{DynamicResource AccentFillColorDefaultBrush}" />
-                </ScrollViewer>
+                <Border BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}" BorderThickness="0,1">
+                    <ScrollViewer x:Name="Scroller" Margin="0,0,10,0" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Auto" PanningMode="Both" VerticalScrollBarVisibility="Visible">
+                        <controls:PdfView x:Name="Viewer" Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                                          PageBorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                          SelectionBrush="{DynamicResource AccentFillColorDefaultBrush}" />
+                    </ScrollViewer>
+                </Border>
             </DockPanel>
 
-            <app:AnnotationPanel x:Name="AnnotationList" Grid.Column="3" Width="280" Visibility="Collapsed" />
+            <app:AnnotationPanel x:Name="AnnotationList" Grid.Column="3" Width="280" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                                 BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}" BorderThickness="1,0,0,0" Visibility="Collapsed" />
         </Grid>
     </Grid>
 </UserControl>
