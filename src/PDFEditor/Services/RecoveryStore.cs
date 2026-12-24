@@ -29,7 +29,27 @@ public sealed class RecoveryStore(string folder)
         await FileStore.WriteAtomicAsync(Path.Combine(own, DetailsName), JsonSerializer.SerializeToUtf8Bytes(new Details(source, DateTime.Now)));
     }
 
-    /// <summary>남아 있는 사본. 오래된 것이 앞에 온다.</summary>
+    /// <summary>
+    /// 쓰다가 꺼져 온전하지 않은 사본은 열 수 없으므로 문서 내용이 남지 않게 지운다.
+    /// 쓰는 중인 사본과 구분할 수 없으므로, 앱을 켜고 아직 사본을 만들지 않았을 때만 부른다.
+    /// </summary>
+    public void RemoveIncomplete()
+    {
+        try
+        {
+            if (!Directory.Exists(folder)) return;
+            foreach (string own in Directory.GetDirectories(folder))
+            {
+                if (Guid.TryParseExact(Path.GetFileName(own), "N", out var id) && !File.Exists(Path.Combine(own, DetailsName))) Clear(id);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"쓰다 만 복구 사본을 정리하지 못했습니다: {ex.Message}");
+        }
+    }
+
+    /// <summary>남아 있는 온전한 사본. 오래된 것이 앞에 온다. 파일은 바꾸지 않는다.</summary>
     public IReadOnlyList<Entry> List()
     {
         List<Entry> entries = [];
@@ -39,9 +59,7 @@ public sealed class RecoveryStore(string folder)
             foreach (string own in Directory.GetDirectories(folder))
             {
                 if (!Guid.TryParseExact(Path.GetFileName(own), "N", out var id)) continue;
-                // 쓰다가 꺼져 온전하지 않은 사본은 열 수 없으므로 문서 내용이 남지 않게 지운다.
-                if (!File.Exists(Path.Combine(own, DetailsName))) Clear(id);
-                else if (Read(own) is { } details) entries.Add(new Entry(id, details.Source, details.Date));
+                if (Read(own) is { } details) entries.Add(new Entry(id, details.Source, details.Date));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -56,7 +74,10 @@ public sealed class RecoveryStore(string folder)
         try
         {
             string path = Path.Combine(own, DetailsName);
-            return File.Exists(path) && File.Exists(Path.Combine(own, DocumentName)) ? JsonSerializer.Deserialize<Details>(File.ReadAllText(path)) : null;
+            if (!File.Exists(path) || !File.Exists(Path.Combine(own, DocumentName))) return null;
+            // 읽는 동안에도 새 사본으로 바꿔치기할 수 있게 연다.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return JsonSerializer.Deserialize<Details>(stream);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

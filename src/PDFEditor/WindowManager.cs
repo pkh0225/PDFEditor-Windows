@@ -188,6 +188,7 @@ public sealed class WindowManager(AppSettings settings, string? recoveryFolder =
     /// <summary>지난번에 저장하지 못하고 꺼진 편집이 있으면 복구할지 묻는다.</summary>
     public async Task OfferRecoveryAsync(MainWindow window)
     {
+        _recovery.RemoveIncomplete();
         foreach (var entry in _recovery.List())
         {
             int? choice = MessageWindow.AskWith(window, "저장되지 않은 편집 사본이 있습니다",
