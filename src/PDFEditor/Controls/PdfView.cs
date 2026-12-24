@@ -392,7 +392,8 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
         drawingContext.DrawRectangle(Background, null, new Rect(RenderSize));
         if (PageCount == 0) return;
         var border = new Pen(PageBorderBrush, 1 / _dpi);
-        border.Freeze();
+        // 고대비 테마의 색은 시스템 색을 따라 바뀌므로 고정할 수 없다.
+        if (border.CanFreeze) border.Freeze();
         int last = PageAt(_offset.Y + _viewport.Height);
         for (int page = PageAt(_offset.Y); page <= last; page++)
         {
