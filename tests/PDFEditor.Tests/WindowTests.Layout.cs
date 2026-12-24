@@ -19,6 +19,8 @@ public sealed partial class WindowTests
         await Until(() => view.PdfView.ActualWidth > 0 && view.PdfView.IsFitToWidth);
         CheckZoomBar(view);
         CheckLayers(view, window);
+        CheckSidebarChoice(manager);
+        CheckHighContrast(view, window);
         await CheckNarrowWindowAsync(view, window);
     }
 
@@ -44,6 +46,36 @@ public sealed partial class WindowTests
         Assert.Equal(3, new[] { document, ColorOf(strip.Background), ColorOf(area.Background) }.Distinct().Count());
         double bottom = tab.TranslatePoint(new Point(0, tab.ActualHeight), strip).Y;
         Assert.Equal(strip.ActualHeight, bottom, 0.5);
+    }
+
+    /// <summary>가려진 탭이 있을 때 새 탭을 열어도 왼쪽 패널의 선택 표시가 풀리지 않고, 한 화면에서는 하나만 선택된다.</summary>
+    private static void CheckSidebarChoice(WindowManager manager)
+    {
+        // 가려진 탭의 화면은 창에서 떨어져 있다.
+        using var hiddenModel = new DocumentViewModel();
+        using var newModel = new DocumentViewModel();
+        var hidden = new DocumentView(hiddenModel, manager);
+        var opened = new DocumentView(newModel, manager);
+        var pages = Named<RadioButton>(hidden, "PagesTab");
+        var outline = Named<RadioButton>(hidden, "OutlineTab");
+        Assert.True(pages.IsChecked);
+        Assert.True(Named<RadioButton>(opened, "PagesTab").IsChecked);
+        outline.IsChecked = true;
+        Assert.False(pages.IsChecked);
+        pages.IsChecked = true;
+        Assert.False(outline.IsChecked);
+    }
+
+    /// <summary>고대비 테마의 색은 고정(Freeze)할 수 없다. 그래도 페이지를 그릴 수 있어야 한다.</summary>
+    private static void CheckHighContrast(DocumentView view, Window window)
+    {
+        var theme = new ResourceDictionary { Source = new Uri("/PresentationFramework.Fluent;component/Themes/Fluent.HC.xaml", UriKind.Relative) };
+        window.Resources.MergedDictionaries.Add(theme);
+        Assert.False(view.PdfView.PageBorderBrush?.CanFreeze);
+        view.PdfView.InvalidateVisual();
+        window.UpdateLayout();
+        window.Resources.MergedDictionaries.Remove(theme);
+        window.UpdateLayout();
     }
 
     /// <summary>슬라이더는 10%~800%를 오가고, 100% 근처에서는 정확히 100%가 된다.</summary>
