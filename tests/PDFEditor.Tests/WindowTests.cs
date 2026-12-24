@@ -395,9 +395,13 @@ public sealed partial class WindowTests
                     // 편집한 문서가 남아 있어도 확인 창 없이 정리한다.
                     foreach (var tab in window.Tabs) tab.Dispose();
                 }
+                // 입력 상자가 있는 창을 열어 둔 채 끝내지 않는다.
+                foreach (var window in app.Windows.OfType<Window>().ToArray()) window.Close();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 dispatcher.InvokeShutdown();
             });
             Dispatcher.Run();
+            StaThread.CleanUp();
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
