@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using PDFEditor.Documents;
 using PDFEditor.Services;
@@ -18,6 +19,7 @@ public sealed partial class WindowTests
         var (view, window) = Show(manager, model);
         await Until(() => view.PdfView.ActualWidth > 0 && view.PdfView.IsFitToWidth);
         CheckZoomBar(view);
+        await CheckMenuMarksAsync(manager, view, window);
         CheckLayers(view, window);
         CheckSidebarChoice(manager);
         CheckHighContrast(view, window);
@@ -76,6 +78,58 @@ public sealed partial class WindowTests
         window.UpdateLayout();
         window.Resources.MergedDictionaries.Remove(theme);
         window.UpdateLayout();
+    }
+
+    /// <summary>켜고 끄는 메뉴는 지금 상태를 체크 표시로 보여 주고, 누르면 한 번만 바뀐다.</summary>
+    private static async Task CheckMenuMarksAsync(WindowManager manager, DocumentView view, Window window)
+    {
+        async Task CheckAsync(string name, bool isOn)
+        {
+            var item = Assert.IsType<MenuItem>(window.FindName(name));
+            var menu = Assert.IsType<MenuItem>(item.Parent);
+            menu.IsSubmenuOpen = true;
+            await Until(() => item.IsVisible);
+            window.UpdateLayout();
+            Assert.Equal(isOn, item.IsChecked);
+            var mark = Assert.IsType<TextBlock>(item.Template.FindName("CheckBoxIcon", item));
+            // 꺼져 있으면 자리는 두고 글자만 비운다.
+            Assert.Equal(isOn, mark.IsVisible && mark.Text.Length > 0);
+            menu.IsSubmenuOpen = false;
+        }
+
+        async Task PressAsync(string name, Func<bool> isDone)
+        {
+            var item = Assert.IsType<MenuItem>(window.FindName(name));
+            var menu = Assert.IsType<MenuItem>(item.Parent);
+            menu.IsSubmenuOpen = true;
+            await Until(() => item.IsVisible);
+            PressKey(item, Key.Enter);
+            await Until(isDone);
+            menu.IsSubmenuOpen = false;
+        }
+
+        var settings = manager.Settings;
+        Assert.True(settings.ChecksForUpdates);
+        await CheckAsync("UpdateMenu", true);
+        await PressAsync("UpdateMenu", () => !settings.ChecksForUpdates);
+        await CheckAsync("UpdateMenu", false);
+        await PressAsync("UpdateMenu", () => settings.ChecksForUpdates);
+        await CheckAsync("UpdateMenu", true);
+
+        var strip = Assert.IsType<Border>(window.FindName("TabStrip"));
+        await CheckAsync("TabStripMenu", true);
+        await PressAsync("TabStripMenu", () => strip.Visibility == Visibility.Collapsed);
+        await CheckAsync("TabStripMenu", false);
+        await PressAsync("TabStripMenu", () => strip.Visibility == Visibility.Visible);
+
+        await CheckAsync("FitMenu", true);
+        view.PdfView.ZoomTo(1);
+        await CheckAsync("FitMenu", false);
+        await PressAsync("FitMenu", () => view.PdfView.IsFitToWidth);
+        await CheckAsync("FitMenu", true);
+        // 이미 켜져 있을 때 눌러도 꺼지지 않는다.
+        await PressAsync("FitMenu", () => view.PdfView.IsFitToWidth);
+        await CheckAsync("FitMenu", true);
     }
 
     /// <summary>슬라이더는 10%~800%를 오가고, 100% 근처에서는 정확히 100%가 된다.</summary>

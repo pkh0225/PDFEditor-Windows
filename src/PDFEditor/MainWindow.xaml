@@ -53,17 +53,17 @@
                         <MenuItem Command="{x:Static app:AppCommands.ZoomIn}" />
                         <MenuItem Command="{x:Static app:AppCommands.ZoomOut}" />
                         <MenuItem Command="{x:Static app:AppCommands.ActualSize}" />
-                        <MenuItem x:Name="FitMenu" Command="{x:Static app:AppCommands.FitWidth}" />
+                        <MenuItem x:Name="FitMenu" IsCheckable="True" Command="{x:Static app:AppCommands.FitWidth}" />
                     </MenuItem>
                     <MenuItem Header="창(_W)" SubmenuOpened="OnWindowMenuOpened">
                         <MenuItem Command="{x:Static app:AppCommands.NextTab}" />
                         <MenuItem Command="{x:Static app:AppCommands.PreviousTab}" />
                         <MenuItem Command="{x:Static app:AppCommands.DetachTab}" />
-                        <MenuItem x:Name="TabStripMenu" Command="{x:Static app:AppCommands.ToggleTabStrip}" />
+                        <MenuItem x:Name="TabStripMenu" IsCheckable="True" Command="{x:Static app:AppCommands.ToggleTabStrip}" />
                     </MenuItem>
                     <MenuItem Header="도움말(_H)" SubmenuOpened="OnHelpMenuOpened">
                         <MenuItem Command="{x:Static app:AppCommands.CheckUpdate}" />
-                        <MenuItem x:Name="UpdateMenu" Command="{x:Static app:AppCommands.ToggleUpdateCheck}" />
+                        <MenuItem x:Name="UpdateMenu" IsCheckable="True" Command="{x:Static app:AppCommands.ToggleUpdateCheck}" />
                         <Separator />
                         <MenuItem Command="{x:Static app:AppCommands.About}" />
                     </MenuItem>
