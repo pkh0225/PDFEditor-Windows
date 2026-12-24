@@ -5,158 +5,172 @@
         Title="PDF 편집기" Width="1100" Height="760" MinWidth="720" MinHeight="420"
         AllowDrop="True" UseLayoutRounding="True" WindowStartupLocation="CenterScreen">
     <DockPanel>
-        <Menu DockPanel.Dock="Top">
-            <MenuItem Header="파일(_F)">
-                <MenuItem Command="{x:Static app:AppCommands.New}" />
-                <MenuItem Command="{x:Static app:AppCommands.NewTab}" />
-                <MenuItem Command="{x:Static app:AppCommands.NewWindow}" />
-                <MenuItem Command="{x:Static app:AppCommands.Open}" />
-                <MenuItem x:Name="RecentMenu" Header="최근 파일 열기" SubmenuOpened="OnRecentMenuOpened">
-                    <!-- 하위 항목이 하나는 있어야 메뉴가 펼쳐진다. 펼칠 때 실제 목록으로 바꾼다. -->
-                    <MenuItem />
-                </MenuItem>
-                <MenuItem Command="{x:Static app:AppCommands.CloseTab}" />
-                <Separator />
-                <MenuItem Command="{x:Static app:AppCommands.Save}" />
-                <MenuItem Command="{x:Static app:AppCommands.SaveAs}" />
-                <MenuItem Command="{x:Static app:AppCommands.SaveCompressed}" />
-                <Separator />
-                <MenuItem Command="{x:Static app:AppCommands.ExportPdf}" />
-                <MenuItem Command="{x:Static app:AppCommands.ExportImages}" />
-                <MenuItem Command="{x:Static app:AppCommands.Split}" />
-                <Separator />
-                <MenuItem Command="{x:Static app:AppCommands.ChangePassword}" />
-                <Separator />
-                <MenuItem Command="{x:Static app:AppCommands.Print}" />
-                <Separator />
-                <MenuItem Command="{x:Static app:AppCommands.Exit}" />
-            </MenuItem>
-            <MenuItem Header="편집(_E)">
-                <MenuItem Command="Undo" Header="실행 취소" />
-                <MenuItem Command="Redo" Header="다시 실행" />
-                <Separator />
-                <MenuItem Command="Copy" Header="복사" />
-                <MenuItem Command="SelectAll" Header="모두 선택" />
-                <Separator />
-                <MenuItem Command="{x:Static app:AppCommands.Find}" />
-                <MenuItem Command="{x:Static app:AppCommands.FindNext}" />
-                <MenuItem Command="{x:Static app:AppCommands.FindPrevious}" />
-                <Separator />
-                <MenuItem Command="{x:Static app:AppCommands.AddWatermark}" />
-                <MenuItem Command="{x:Static app:AppCommands.AddNumbers}" />
-            </MenuItem>
-            <MenuItem Header="보기(_V)" SubmenuOpened="OnViewMenuOpened">
-                <MenuItem Command="{x:Static app:AppCommands.ZoomIn}" />
-                <MenuItem Command="{x:Static app:AppCommands.ZoomOut}" />
-                <MenuItem Command="{x:Static app:AppCommands.ActualSize}" />
-                <MenuItem x:Name="FitMenu" Command="{x:Static app:AppCommands.FitWidth}" />
-            </MenuItem>
-            <MenuItem Header="창(_W)" SubmenuOpened="OnWindowMenuOpened">
-                <MenuItem Command="{x:Static app:AppCommands.NextTab}" />
-                <MenuItem Command="{x:Static app:AppCommands.PreviousTab}" />
-                <MenuItem Command="{x:Static app:AppCommands.DetachTab}" />
-                <MenuItem x:Name="TabStripMenu" Command="{x:Static app:AppCommands.ToggleTabStrip}" />
-            </MenuItem>
-            <MenuItem Header="도움말(_H)" SubmenuOpened="OnHelpMenuOpened">
-                <MenuItem Command="{x:Static app:AppCommands.CheckUpdate}" />
-                <MenuItem x:Name="UpdateMenu" Command="{x:Static app:AppCommands.ToggleUpdateCheck}" />
-                <Separator />
-                <MenuItem Command="{x:Static app:AppCommands.About}" />
-            </MenuItem>
-        </Menu>
+        <!-- 위에서부터 도구 막대, 탭 줄, 문서의 배경을 다르게 해 구분한다. 고대비 테마에서는 배경이 같아지므로 경계선도 함께 둔다. -->
+        <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}"
+                BorderThickness="0,0,0,1" DockPanel.Dock="Top">
+            <DockPanel>
+                <Menu Background="Transparent" DockPanel.Dock="Top">
+                    <MenuItem Header="파일(_F)">
+                        <MenuItem Command="{x:Static app:AppCommands.New}" />
+                        <MenuItem Command="{x:Static app:AppCommands.NewTab}" />
+                        <MenuItem Command="{x:Static app:AppCommands.NewWindow}" />
+                        <MenuItem Command="{x:Static app:AppCommands.Open}" />
+                        <MenuItem x:Name="RecentMenu" Header="최근 파일 열기" SubmenuOpened="OnRecentMenuOpened">
+                            <!-- 하위 항목이 하나는 있어야 메뉴가 펼쳐진다. 펼칠 때 실제 목록으로 바꾼다. -->
+                            <MenuItem />
+                        </MenuItem>
+                        <MenuItem Command="{x:Static app:AppCommands.CloseTab}" />
+                        <Separator />
+                        <MenuItem Command="{x:Static app:AppCommands.Save}" />
+                        <MenuItem Command="{x:Static app:AppCommands.SaveAs}" />
+                        <MenuItem Command="{x:Static app:AppCommands.SaveCompressed}" />
+                        <Separator />
+                        <MenuItem Command="{x:Static app:AppCommands.ExportPdf}" />
+                        <MenuItem Command="{x:Static app:AppCommands.ExportImages}" />
+                        <MenuItem Command="{x:Static app:AppCommands.Split}" />
+                        <Separator />
+                        <MenuItem Command="{x:Static app:AppCommands.ChangePassword}" />
+                        <Separator />
+                        <MenuItem Command="{x:Static app:AppCommands.Print}" />
+                        <Separator />
+                        <MenuItem Command="{x:Static app:AppCommands.Exit}" />
+                    </MenuItem>
+                    <MenuItem Header="편집(_E)">
+                        <MenuItem Command="Undo" Header="실행 취소" />
+                        <MenuItem Command="Redo" Header="다시 실행" />
+                        <Separator />
+                        <MenuItem Command="Copy" Header="복사" />
+                        <MenuItem Command="SelectAll" Header="모두 선택" />
+                        <Separator />
+                        <MenuItem Command="{x:Static app:AppCommands.Find}" />
+                        <MenuItem Command="{x:Static app:AppCommands.FindNext}" />
+                        <MenuItem Command="{x:Static app:AppCommands.FindPrevious}" />
+                        <Separator />
+                        <MenuItem Command="{x:Static app:AppCommands.AddWatermark}" />
+                        <MenuItem Command="{x:Static app:AppCommands.AddNumbers}" />
+                    </MenuItem>
+                    <MenuItem Header="보기(_V)" SubmenuOpened="OnViewMenuOpened">
+                        <MenuItem Command="{x:Static app:AppCommands.ZoomIn}" />
+                        <MenuItem Command="{x:Static app:AppCommands.ZoomOut}" />
+                        <MenuItem Command="{x:Static app:AppCommands.ActualSize}" />
+                        <MenuItem x:Name="FitMenu" Command="{x:Static app:AppCommands.FitWidth}" />
+                    </MenuItem>
+                    <MenuItem Header="창(_W)" SubmenuOpened="OnWindowMenuOpened">
+                        <MenuItem Command="{x:Static app:AppCommands.NextTab}" />
+                        <MenuItem Command="{x:Static app:AppCommands.PreviousTab}" />
+                        <MenuItem Command="{x:Static app:AppCommands.DetachTab}" />
+                        <MenuItem x:Name="TabStripMenu" Command="{x:Static app:AppCommands.ToggleTabStrip}" />
+                    </MenuItem>
+                    <MenuItem Header="도움말(_H)" SubmenuOpened="OnHelpMenuOpened">
+                        <MenuItem Command="{x:Static app:AppCommands.CheckUpdate}" />
+                        <MenuItem x:Name="UpdateMenu" Command="{x:Static app:AppCommands.ToggleUpdateCheck}" />
+                        <Separator />
+                        <MenuItem Command="{x:Static app:AppCommands.About}" />
+                    </MenuItem>
+                </Menu>
 
-        <DockPanel x:Name="DocumentToolbar" Margin="8,0,8,4" DockPanel.Dock="Top" LastChildFill="False">
-            <Button AutomationProperties.Name="새로 만들기" Command="{x:Static app:AppCommands.New}" Style="{StaticResource ToolButton}" ToolTip="흰색 A4 페이지 한 장으로 새 문서를 시작합니다. (Ctrl+N)">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE7C3;" />
-                    <TextBlock Margin="6,0,0,0" Text="새로 만들기" />
-                </StackPanel>
-            </Button>
-            <Button AutomationProperties.Name="열기" Command="{x:Static app:AppCommands.Open}" Style="{StaticResource ToolButton}" ToolTip="편집할 PDF를 선택합니다. (Ctrl+O)">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE8E5;" />
-                    <TextBlock Margin="6,0,0,0" Text="열기" />
-                </StackPanel>
-            </Button>
-            <Button Margin="8,0,0,0" AutomationProperties.Name="실행 취소" Command="Undo" Style="{StaticResource ToolButton}" ToolTip="마지막 편집을 되돌립니다. (Ctrl+Z)">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE7A7;" />
-                    <TextBlock Margin="6,0,0,0" Text="실행 취소" />
-                </StackPanel>
-            </Button>
-            <Button AutomationProperties.Name="다시 실행" Command="Redo" Style="{StaticResource ToolButton}" ToolTip="되돌린 편집을 다시 적용합니다. (Ctrl+Y)">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE7A6;" />
-                    <TextBlock Margin="6,0,0,0" Text="다시 실행" />
-                </StackPanel>
-            </Button>
-            <Button AutomationProperties.Name="저장" Command="{x:Static app:AppCommands.Save}" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" ToolTip="문서를 저장합니다. (Ctrl+S)">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE74E;" />
-                    <TextBlock Margin="6,0,0,0" Text="저장" />
-                </StackPanel>
-            </Button>
-            <Button AutomationProperties.Name="인쇄" Command="{x:Static app:AppCommands.Print}" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" ToolTip="문서를 인쇄합니다. (Ctrl+P)">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE749;" />
-                    <TextBlock Margin="6,0,0,0" Text="인쇄" />
-                </StackPanel>
-            </Button>
-            <Button AutomationProperties.Name="자동 분할" Command="{x:Static app:AppCommands.Split}" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" ToolTip="PDF 자동 분할: 지정한 페이지 수마다 새 PDF를 만듭니다.">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE8C6;" />
-                    <TextBlock Margin="6,0,0,0" Text="자동 분할" />
-                </StackPanel>
-            </Button>
-        </DockPanel>
+                <DockPanel x:Name="DocumentToolbar" Margin="8,0,8,4" LastChildFill="False">
+                    <Button AutomationProperties.Name="새로 만들기" Command="{x:Static app:AppCommands.New}" Style="{StaticResource ToolButton}" ToolTip="흰색 A4 페이지 한 장으로 새 문서를 시작합니다. (Ctrl+N)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE7C3;" />
+                            <TextBlock Margin="6,0,0,0" Text="새로 만들기" />
+                        </StackPanel>
+                    </Button>
+                    <Button AutomationProperties.Name="열기" Command="{x:Static app:AppCommands.Open}" Style="{StaticResource ToolButton}" ToolTip="편집할 PDF를 선택합니다. (Ctrl+O)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE8E5;" />
+                            <TextBlock Margin="6,0,0,0" Text="열기" />
+                        </StackPanel>
+                    </Button>
+                    <Rectangle Style="{StaticResource ToolDivider}" />
+                    <Button AutomationProperties.Name="실행 취소" Command="Undo" Style="{StaticResource ToolButton}" ToolTip="마지막 편집을 되돌립니다. (Ctrl+Z)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE7A7;" />
+                            <TextBlock Margin="6,0,0,0" Text="실행 취소" />
+                        </StackPanel>
+                    </Button>
+                    <Button AutomationProperties.Name="다시 실행" Command="Redo" Style="{StaticResource ToolButton}" ToolTip="되돌린 편집을 다시 적용합니다. (Ctrl+Y)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE7A6;" />
+                            <TextBlock Margin="6,0,0,0" Text="다시 실행" />
+                        </StackPanel>
+                    </Button>
+                    <Button AutomationProperties.Name="저장" Command="{x:Static app:AppCommands.Save}" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" ToolTip="문서를 저장합니다. (Ctrl+S)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE74E;" />
+                            <TextBlock Margin="6,0,0,0" Text="저장" />
+                        </StackPanel>
+                    </Button>
+                    <Button AutomationProperties.Name="인쇄" Command="{x:Static app:AppCommands.Print}" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" ToolTip="문서를 인쇄합니다. (Ctrl+P)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE749;" />
+                            <TextBlock Margin="6,0,0,0" Text="인쇄" />
+                        </StackPanel>
+                    </Button>
+                    <Button AutomationProperties.Name="자동 분할" Command="{x:Static app:AppCommands.Split}" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" ToolTip="PDF 자동 분할: 지정한 페이지 수마다 새 PDF를 만듭니다.">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" Text="&#xE8C6;" />
+                            <TextBlock Margin="6,0,0,0" Text="자동 분할" />
+                        </StackPanel>
+                    </Button>
+                </DockPanel>
+            </DockPanel>
+        </Border>
 
-        <DockPanel x:Name="TabStrip" Margin="8,0,8,2" DockPanel.Dock="Top">
-            <Button AutomationProperties.Name="새 탭" Command="{x:Static app:AppCommands.NewTab}" Content="&#xE710;" DockPanel.Dock="Right"
-                    Style="{StaticResource IconButton}" ToolTip="새 탭 (Ctrl+T)" />
-            <ListBox x:Name="TabList" AutomationProperties.Name="문서 탭" Background="Transparent" BorderThickness="0"
-                     ItemsSource="{Binding Tabs, RelativeSource={RelativeSource AncestorType=Window}}"
-                     ScrollViewer.VerticalScrollBarVisibility="Disabled" SelectionChanged="OnTabSelectionChanged">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" />
-                    </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
-                        <Setter Property="AllowDrop" Value="True" />
-                        <EventSetter Event="DragEnter" Handler="OnTabDragEnter" />
-                        <EventSetter Event="MouseDown" Handler="OnTabMouseDown" />
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="Row" MaxWidth="240" Margin="0,0,4,0" Padding="10,2,2,2" Background="Transparent" CornerRadius="6">
-                                        <ContentPresenter />
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource ControlAltFillColorQuarternaryBrush}" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ListBox.ItemContainerStyle>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <DockPanel>
-                            <Button AutomationProperties.Name="탭 닫기" Click="OnTabCloseClick" Content="&#xE711;" DockPanel.Dock="Right"
-                                    Focusable="False" FontSize="10" MinWidth="24" Style="{StaticResource IconButton}" ToolTip="탭 닫기 (Ctrl+W)" />
-                            <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}" />
-                        </DockPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-        </DockPanel>
+        <Border x:Name="TabStrip" Background="{DynamicResource SolidBackgroundFillColorBaseAltBrush}" BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}"
+                BorderThickness="0,0,0,1" DockPanel.Dock="Top">
+            <!-- 선택한 탭이 아래 경계선을 덮어 문서와 이어져 보이게 1만큼 내린다. -->
+            <DockPanel Margin="8,4,8,-1">
+                <Button AutomationProperties.Name="새 탭" Command="{x:Static app:AppCommands.NewTab}" Content="&#xE710;" DockPanel.Dock="Right"
+                        Style="{StaticResource IconButton}" ToolTip="새 탭 (Ctrl+T)" />
+                <ListBox x:Name="TabList" AutomationProperties.Name="문서 탭" Background="Transparent" BorderThickness="0"
+                         ItemsSource="{Binding Tabs, RelativeSource={RelativeSource AncestorType=Window}}"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled" SelectionChanged="OnTabSelectionChanged">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                            <Setter Property="AllowDrop" Value="True" />
+                            <EventSetter Event="DragEnter" Handler="OnTabDragEnter" />
+                            <EventSetter Event="MouseDown" Handler="OnTabMouseDown" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Row" MaxWidth="240" Margin="0,0,4,0" Padding="10,2,2,3" Background="Transparent" BorderBrush="Transparent"
+                                            BorderThickness="1,1,1,0" CornerRadius="6,6,0,0">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource ControlAltFillColorQuarternaryBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}" />
+                                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel>
+                                <Button AutomationProperties.Name="탭 닫기" Click="OnTabCloseClick" Content="&#xE711;" DockPanel.Dock="Right"
+                                        Focusable="False" FontSize="10" MinWidth="24" Style="{StaticResource IconButton}" ToolTip="탭 닫기 (Ctrl+W)" />
+                                <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
 
         <ContentControl x:Name="Host" Focusable="False" />
     </DockPanel>
