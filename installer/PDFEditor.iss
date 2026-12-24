@@ -1,5 +1,5 @@
 ﻿; PDF 편집기 설치 프로그램. 직접 컴파일하지 말고 build.ps1로 만든다.
-; 관리자 권한 없이 현재 사용자에게만 설치하고, 기본 PDF 앱은 바꾸지 않는다.
+; 관리자 권한 없이 현재 사용자에게만 설치한다. 기본 PDF 앱은 Windows가 사용자만 바꿀 수 있게 하므로 설정 화면만 열어 준다.
 
 #ifndef SourceDir
   #error build.ps1로 실행하세요.
@@ -73,12 +73,28 @@ Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueNa
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; registeredAppUser는 위의 RegisteredApplications에 등록한 이름이다. 이 값을 모르는 Windows에서는 기본 앱 목록이 열린다.
+Filename: "ms-settings:defaultapps?registeredAppUser=PDFEditor"; Description: "PDF 기본 앱으로 설정 (Windows 설정 열기)"; Flags: shellexec nowait postinstall skipifsilent; Check: not IsDefaultPdfApp
 
 [Code]
 function GetCurrentProcessId: Cardinal;
   external 'GetCurrentProcessId@kernel32.dll stdcall';
 function ProcessIdToSessionId(ProcessId: Cardinal; var SessionId: Cardinal): Boolean;
   external 'ProcessIdToSessionId@kernel32.dll stdcall';
+function AssocQueryString(Flags, Kind: Cardinal; Assoc, Extra, Output: String; var Size: Cardinal): Integer;
+  external 'AssocQueryStringW@shlwapi.dll stdcall';
+
+{ .pdf를 이미 이 앱으로 여는가. 그러면 설정 화면을 열지 묻지 않는다. }
+function IsDefaultPdfApp: Boolean;
+var
+  Size: Cardinal;
+  Name: String;
+begin
+  Size := 260;
+  Name := StringOfChar(#0, Size);
+  { 20은 ASSOCSTR_PROGID. 성공하면 Size는 끝의 널 문자까지 센 길이다. }
+  Result := (AssocQueryString(0, 20, '.pdf', '', Name, Size) = 0) and (CompareText(Copy(Name, 1, Size - 1), '{#ProgId}') = 0);
+end;
 
 { 앱이 켜져 있으면 파일을 바꿀 수 없고 저장하지 않은 편집을 잃을 수 있다. 이름은 SingleInstance.cs와 같아야 한다. }
 function IsAppRunning: Boolean;
