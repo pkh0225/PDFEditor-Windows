@@ -54,7 +54,8 @@ public sealed partial class WindowTests
         await Until(() => store.List().Count == 1);
         model.Rotate([model.Pages[0]], false);
         var first = store.List().Single();
-        await Until(() => store.List().Single().Date > first.Date);
+        // 파일을 바꿔치기하는 순간에는 사본이 잠깐 보이지 않을 수 있다.
+        await Until(() => store.List().SingleOrDefault() is { } latest && latest.Date > first.Date);
         Assert.Equal(path, first.Source);
 
         // 앱이 갑자기 꺼진 것처럼 창을 그대로 둔 채 새로 시작한다.

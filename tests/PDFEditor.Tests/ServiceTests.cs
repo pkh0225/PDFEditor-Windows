@@ -27,6 +27,10 @@ public sealed class ServiceTests : IDisposable
         string other = Directory.CreateDirectory(Path.Combine(root, "다른 폴더")).FullName;
 
         Assert.Equal([(second, "제목 없음.pdf"), (first, "보고서.pdf")], store.List().Select(entry => (entry.Id, entry.Name)));
+        // 조회만으로는 쓰는 중일 수 있는 사본을 지우지 않는다.
+        Assert.True(Directory.Exists(broken));
+        store.RemoveIncomplete();
+        Assert.Equal(2, store.List().Count);
         Assert.False(Directory.Exists(broken));
         Assert.True(Directory.Exists(other));
         Assert.Equal([5, 6], await store.ReadAsync(first));
