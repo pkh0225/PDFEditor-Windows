@@ -25,6 +25,10 @@ public sealed class ViewTests
             {
                 failure = ExceptionDispatchInfo.Capture(ex);
             }
+            finally
+            {
+                StaThread.CleanUp();
+            }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

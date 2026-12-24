@@ -62,6 +62,10 @@ public sealed class PrintTests
             {
                 failure = ex;
             }
+            finally
+            {
+                StaThread.CleanUp();
+            }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
