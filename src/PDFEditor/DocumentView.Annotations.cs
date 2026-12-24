@@ -296,10 +296,17 @@ public partial class DocumentView : IAnnotationHost
         await RefreshAnnotationListAsync();
     }
 
+    /// <summary>주석 목록을 열거나 닫았을 때. 창이 최소 너비를 다시 정한다.</summary>
+    internal event EventHandler? AnnotationListToggled;
+
+    internal bool IsAnnotationListShown => AnnotationList.Visibility == Visibility.Visible;
+
     private void ShowAnnotationList(bool isShown)
     {
         AnnotationListButton.IsChecked = isShown;
         AnnotationList.Visibility = isShown ? Visibility.Visible : Visibility.Collapsed;
+        LimitSidebar();
+        AnnotationListToggled?.Invoke(this, EventArgs.Empty);
         if (!isShown) AnnotationList.Stop();
     }
 
