@@ -57,6 +57,15 @@ public partial class DocumentView : IAnnotationHost
 
     private IEnumerable<ToggleButton> ToolButtons => Tools.Children.OfType<ToggleButton>().Where(button => button.Tag is EditTool);
 
+    /// <summary>주석 도구 막대를 펼치거나 접는다.</summary>
+    private void OnToolsToggled(object sender, RoutedEventArgs e)
+    {
+        bool isShown = ToolsButton.IsChecked == true;
+        Tools.Visibility = isShown ? Visibility.Visible : Visibility.Collapsed;
+        // 도구가 켜진 채 막대가 사라지면 모르고 그릴 수 있으므로 선택 도구로 돌아간다.
+        if (!isShown && Viewer.Tool != EditTool.Select) SetTool(EditTool.Select);
+    }
+
     private void SetTool(EditTool tool)
     {
         Viewer.Tool = tool;

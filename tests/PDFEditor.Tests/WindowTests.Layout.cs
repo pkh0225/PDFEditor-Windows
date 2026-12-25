@@ -1,9 +1,11 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using PDFEditor.Controls;
 using PDFEditor.Documents;
 using PDFEditor.Services;
 
@@ -20,13 +22,69 @@ public sealed partial class WindowTests
         await Until(() => view.PdfView.ActualWidth > 0 && view.PdfView.IsFitToWidth);
         CheckZoomBar(view);
         await CheckMenuMarksAsync(manager, view, window);
-        CheckLayers(view, window);
+        CheckBars(view, window);
+        CheckTabStrip(view, Assert.IsType<MainWindow>(window));
+        CheckToggleHover(view);
         CheckSidebarChoice(manager);
         CheckHighContrast(view, window);
         await CheckNarrowWindowAsync(view, window);
     }
 
-    /// <summary>도구 막대, 탭 줄, 문서의 배경이 서로 다르고, 선택한 탭은 경계선 없이 문서와 이어진다.</summary>
+    /// <summary>주석 도구 막대는 단추로 여닫고, 접으면 켜 둔 도구도 꺼진다. 아래쪽 두 바는 높이가 같다.</summary>
+    private static void CheckBars(DocumentView view, Window window)
+    {
+        var tools = Named<Panel>(view, "Tools");
+        var button = Named<ToggleButton>(view, "ToolsButton");
+        Assert.False(tools.IsVisible);
+        button.IsChecked = true;
+        Assert.True(tools.IsVisible);
+        view.PdfView.Tool = EditTool.Highlight;
+        button.IsChecked = false;
+        Assert.False(tools.IsVisible);
+        Assert.Equal(EditTool.Select, view.PdfView.Tool);
+
+        window.UpdateLayout();
+        foreach (string name in new[] { "PageNumberBar", "ZoomBar" })
+        {
+            var bar = Named<StackPanel>(view, name);
+            Assert.Equal(30, bar.ActualHeight + bar.Margin.Top + bar.Margin.Bottom, 0.5);
+        }
+    }
+
+    /// <summary>켜진 단추에 마우스를 올려도 배경이 투명해지지 않는다. 투명해지면 흰 아이콘이 사라져 깜빡이는 것처럼 보인다.</summary>
+    private static void CheckToggleHover(DocumentView view)
+    {
+        var button = Named<ToggleButton>(view, "ToolsButton");
+        // 마우스를 실제로 움직이지 않도록 읽기 전용 속성을 직접 바꾼다.
+        var key = Assert.IsType<DependencyPropertyKey>(typeof(UIElement)
+            .GetField("IsMouseOverPropertyKey", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null));
+        var root = Assert.IsType<Border>(button.Template.FindName("Root", button));
+        button.IsChecked = true;
+        button.SetValue(key, true);
+        Assert.True(Assert.IsType<SolidColorBrush>(root.Background).Opacity * ((SolidColorBrush)root.Background).Color.A > 200);
+        button.ClearValue(key);
+        button.IsChecked = false;
+    }
+
+    /// <summary>탭 줄은 탭이 둘 이상일 때만 보인다.</summary>
+    private static void CheckTabStrip(DocumentView view, MainWindow window)
+    {
+        var strip = Assert.IsType<Border>(window.FindName("TabStrip"));
+        Assert.Equal(Visibility.Collapsed, strip.Visibility);
+        var first = window.SelectedTab;
+        AppCommands.NewTab.Execute(null, window);
+        Assert.Equal(2, window.Tabs.Count);
+        Assert.Equal(Visibility.Visible, strip.Visibility);
+        window.SelectedTab = first;
+        CheckLayers(view, window);
+        window.SelectedTab = window.Tabs[1];
+        AppCommands.CloseTab.Execute(null, window);
+        Assert.Same(first, Assert.Single(window.Tabs));
+        Assert.Same(first, window.SelectedTab);
+        Assert.Equal(Visibility.Collapsed, strip.Visibility);
+    }
+
+    /// <summary>메뉴, 탭 줄, 문서의 배경이 서로 다르고, 선택한 탭은 경계선 없이 문서와 이어진다.</summary>
     private static void CheckLayers(DocumentView view, Window window)
     {
         // 테스트 앱에는 테마 색이 없으므로 창에 직접 넣는다.
@@ -37,8 +95,7 @@ public sealed partial class WindowTests
         window.UpdateLayout();
         static Color ColorOf(Brush brush) => Assert.IsAssignableFrom<SolidColorBrush>(brush).Color;
         var strip = Assert.IsType<Border>(window.FindName("TabStrip"));
-        var toolbar = Assert.IsType<DockPanel>(window.FindName("DocumentToolbar"));
-        var area = Assert.IsType<Border>(Assert.IsType<DockPanel>(toolbar.Parent).Parent);
+        var area = Assert.IsType<Border>(window.FindName("MenuArea"));
         var list = Assert.IsType<ListBox>(window.FindName("TabList"));
         var item = Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem));
         var tab = Assert.IsType<Border>(item.Template.FindName("Row", item));
@@ -46,6 +103,12 @@ public sealed partial class WindowTests
 
         Assert.Equal(document, ColorOf(tab.Background));
         Assert.Equal(3, new[] { document, ColorOf(strip.Background), ColorOf(area.Background) }.Distinct().Count());
+        // 선택하지 않은 탭은 테두리로 탭 줄과 구분되고, 배경과 글자색이 선택한 탭과 다르다.
+        var otherItem = Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromIndex(1));
+        var other = Assert.IsType<Border>(otherItem.Template.FindName("Row", otherItem));
+        Assert.NotEqual(document, ColorOf(other.Background));
+        Assert.NotEqual(ColorOf(item.Foreground), ColorOf(otherItem.Foreground));
+        Assert.True(ColorOf(other.BorderBrush).A > 0);
         double bottom = tab.TranslatePoint(new Point(0, tab.ActualHeight), strip).Y;
         Assert.Equal(strip.ActualHeight, bottom, 0.5);
     }
@@ -115,12 +178,6 @@ public sealed partial class WindowTests
         await CheckAsync("UpdateMenu", false);
         await PressAsync("UpdateMenu", () => settings.ChecksForUpdates);
         await CheckAsync("UpdateMenu", true);
-
-        var strip = Assert.IsType<Border>(window.FindName("TabStrip"));
-        await CheckAsync("TabStripMenu", true);
-        await PressAsync("TabStripMenu", () => strip.Visibility == Visibility.Collapsed);
-        await CheckAsync("TabStripMenu", false);
-        await PressAsync("TabStripMenu", () => strip.Visibility == Visibility.Visible);
 
         await CheckAsync("FitMenu", true);
         view.PdfView.ZoomTo(1);
@@ -207,9 +264,24 @@ public sealed partial class WindowTests
         sidebar.Width = new GridLength(420);
         await Until(() => Math.Abs(window.ActualWidth - narrowest) < 1);
         CheckFits();
+        // 이미 좁아진 창에서 조절 막대로 넓힐 때도 마찬가지다.
+        sidebar.Width = new GridLength(180);
+        CheckFits();
+        sidebar.Width = new GridLength(420);
+        CheckFits();
+        await Task.Delay(50);
+        CheckFits();
+        Assert.True(editor.ActualWidth <= view.ActualWidth + 0.5, $"편집 화면 {editor.ActualWidth}, 창 {view.ActualWidth}");
         Assert.True(sidebar.ActualWidth >= 180);
-        var toolbar = Assert.IsType<DockPanel>(window.FindName("DocumentToolbar"));
-        Assert.True(toolbar.Children.OfType<FrameworkElement>().Sum(button => button.DesiredSize.Width) <= toolbar.ActualWidth, "위쪽 단추가 창보다 넓습니다.");
+        // 페이지 편집 바는 좁으면 줄을 바꿔 단추가 모두 보인다.
+        var pageBar = Named<Panel>(view, "PageBar");
+        Assert.All(pageBar.Children.OfType<Panel>().SelectMany(part => part.Children.OfType<FrameworkElement>()), button =>
+            Assert.True(button.TranslatePoint(new Point(button.ActualWidth, 0), pageBar).X <= pageBar.ActualWidth + 0.5, "위쪽 단추가 잘렸습니다."));
+
+        // 되돌리기 단추는 왼쪽 끝, 저장 쪽 단추는 오른쪽 끝에 붙는다.
+        var right = Named<Panel>(view, "PageBarRight");
+        Assert.Equal(0, Named<Panel>(view, "PageBarLeft").TranslatePoint(default, pageBar).X, 0.5);
+        Assert.Equal(pageBar.ActualWidth, right.TranslatePoint(new Point(right.ActualWidth, 0), pageBar).X, 0.5);
 
         // 주석 목록을 열면 창이 넓어지고, 닫으면 다시 좁힐 수 있다.
         list.IsChecked = true;
@@ -224,8 +296,12 @@ public sealed partial class WindowTests
         await Until(() => Math.Abs(window.ActualWidth - narrowest) < 1);
         CheckFits();
 
-        // 새 단추는 메뉴와 같은 명령을 쓴다.
-        foreach (var (name, command) in new[] { ("워터마크", AppCommands.AddWatermark), ("페이지 번호 넣기", AppCommands.AddNumbers) })
+        // 단추는 메뉴와 같은 명령을 쓴다.
+        foreach (var (name, command) in new[]
+        {
+            ("워터마크", AppCommands.AddWatermark), ("페이지 번호 넣기", AppCommands.AddNumbers), ("자동 분할", AppCommands.Split), ("인쇄", AppCommands.Print),
+            ("본문 찾기", AppCommands.Find),
+        })
         {
             var button = FindButton(view, name);
             Assert.NotNull(button);

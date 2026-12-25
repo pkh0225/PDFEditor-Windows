@@ -60,6 +60,11 @@ public sealed partial class WindowTests
         Assert.Equal(Visibility.Collapsed, bar.Visibility);
         AppCommands.Find.Execute(null, window);
         Assert.Equal(Visibility.Visible, bar.Visibility);
+        // 찾기 막대는 본문 너비를 채우고, 남는 자리는 입력 칸이 차지한다.
+        window.UpdateLayout();
+        double barWidth = Named<ColumnDefinition>(view, "PageColumn").ActualWidth - bar.Margin.Left - bar.Margin.Right;
+        Assert.Equal(barWidth, bar.ActualWidth, 1.0);
+        Assert.True(box.ActualWidth > barWidth / 2, $"입력 칸 {box.ActualWidth}, 막대 {barWidth}");
         box.Text = "HELLOworld";
         await Until(() => count.Text == "1/2");
         PressKey(box, Key.Enter);
