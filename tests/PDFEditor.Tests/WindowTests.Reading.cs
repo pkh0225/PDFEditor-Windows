@@ -35,6 +35,26 @@ public sealed partial class WindowTests
         }
     }
 
+    /// <summary>글자 정보가 없는 페이지에서도 찾아 자리를 표시한다. 읽는 중에 Enter를 눌러도 끝나면 첫 자리를 보여 준다.</summary>
+    private static async Task CheckScannedFindAsync(WindowManager manager)
+    {
+        var model = new DocumentViewModel();
+        model.Load(RecognitionTests.MakeScan(0), @"C:\스캔.pdf");
+        var (view, window) = Show(manager, model);
+        await Until(() => view.PdfView.ActualWidth > 0);
+        AppCommands.Find.Execute(null, window);
+        var box = Named<TextBox>(view, "FindBox");
+        var count = Named<TextBlock>(view, "FindCount");
+        box.Text = "홍길동";
+        await Until(() => count.Text.StartsWith("스캔한 글자 읽는 중", StringComparison.Ordinal));
+        PressKey(box, Key.Enter);
+        await Until(() => count.Text == "1/1");
+        Assert.False(model.IsEdited);
+        // 읽는 도중에 바꾼 낱말로 다시 찾는다.
+        box.Text = "없는 이름";
+        await Until(() => count.Text == "결과 없음");
+    }
+
     private static async Task CheckReadingAsync(WindowManager manager)
     {
         // 300×200인 두 페이지와, 상위-하위로 된 목차 두 개.
