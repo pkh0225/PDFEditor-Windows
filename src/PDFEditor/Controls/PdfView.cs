@@ -718,12 +718,34 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
     {
         base.OnKeyDown(e);
         // 입력 상자가 쓰지 않은 글쇠로 화면을 움직이거나 주석을 지우지 않는다.
-        if (_editor is not null && !IsKeyboardFocused) return;
+        if (_editor is not null && !IsKeyboardFocused)
+        {
+            // 방향키를 넘기면 ScrollViewer가 옆의 컨트롤로 초점을 옮긴다.
+            if (e.Key is Key.Up or Key.Down or Key.Left or Key.Right) e.Handled = true;
+            return;
+        }
         switch (e.Key)
         {
             case var key when HandleAnnotationKey(key):
                 break;
             case Key.Tab when (Keyboard.Modifiers & ~ModifierKeys.Shift) == 0 && EditNext(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1):
+                break;
+            // 방향키를 ScrollViewer에 맡기면 맞닿은 슬라이더나 조절 막대로 초점이 옮겨 가므로 모두 여기서 처리한다.
+            case Key.Up:
+                LineUp();
+                break;
+            case Key.Down:
+                LineDown();
+                break;
+            // 가로로 스크롤할 것이 없으면 페이지를 넘긴다.
+            case Key.Left or Key.Right when _extent.Width <= _viewport.Width && Keyboard.Modifiers == ModifierKeys.None:
+                TurnPage(e.Key == Key.Left ? -1 : 1);
+                break;
+            case Key.Left:
+                LineLeft();
+                break;
+            case Key.Right:
+                LineRight();
                 break;
             case Key.Home:
                 ScrollByUser(_offset.X, 0);
