@@ -27,13 +27,13 @@
                 <ColumnDefinition x:Name="SidebarColumn" Width="180" MinWidth="120" MaxWidth="420" />
                 <ColumnDefinition x:Name="SplitterColumn" Width="Auto" />
                 <!-- 아래 배율 바가 모두 들어가는 너비 -->
-                <ColumnDefinition x:Name="PageColumn" Width="*" MinWidth="340" />
+                <ColumnDefinition x:Name="PageColumn" Width="*" MinWidth="370" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <!-- 왼쪽 패널과 너비 조절 막대의 배경 -->
-            <Border Grid.ColumnSpan="2" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}" BorderThickness="0,0,1,0" />
-            <DockPanel>
+            <Border x:Name="SidebarBackground" Grid.ColumnSpan="2" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}" BorderThickness="0,0,1,0" />
+            <DockPanel x:Name="Sidebar">
                 <!-- GroupName을 정하면 창에 붙지 않은 다른 탭의 단추와도 묶여 선택이 풀린다. 이름이 없으면 같은 부모끼리만 묶인다. -->
                 <UniformGrid Margin="6,4" DockPanel.Dock="Top" Rows="1">
                     <RadioButton x:Name="PagesTab" Checked="OnSidebarChanged" Content="페이지" IsChecked="True" Style="{StaticResource ToolToggle}"
@@ -41,7 +41,7 @@
                     <RadioButton x:Name="OutlineTab" Checked="OnSidebarChanged" Content="목차" Style="{StaticResource ToolToggle}"
                                  ToolTip="문서의 목차를 보고 편집합니다." />
                 </UniformGrid>
-                <!-- 지금 보는 페이지. 목차를 볼 때도 남겨 둔다. -->
+                <!-- 지금 보는 페이지. 목차를 볼 때도 남겨 두고, 패널을 닫으면 아래쪽 바로 옮긴다. -->
                 <StackPanel x:Name="PageNumberBar" Height="24" Margin="6,3" HorizontalAlignment="Center" DockPanel.Dock="Bottom" Orientation="Horizontal">
                     <TextBox x:Name="PageBox" Width="56" MinHeight="0" Padding="4,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                              AutomationProperties.Name="페이지 번호" KeyDown="OnPageBoxKeyDown" LostKeyboardFocus="OnBoxLostFocus"
@@ -90,7 +90,8 @@
                                 <DataTemplate>
                                     <StackPanel>
                                         <Border x:Name="Frame" HorizontalAlignment="Center" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1" Margin="2">
-                                            <controls:ThumbnailImage Cache="{Binding DataContext.Thumbnails, RelativeSource={RelativeSource AncestorType=ListBox}}" Page="{Binding Content}" />
+                                            <controls:ThumbnailImage Cache="{Binding DataContext.Thumbnails, RelativeSource={RelativeSource AncestorType=ListBox}}" Page="{Binding Content}"
+                                                                     WidestPage="{Binding DataContext.WidestPage, RelativeSource={RelativeSource AncestorType=ListBox}}" />
                                         </Border>
                                         <Border x:Name="Pill" Margin="0,4,0,0" Padding="8,1" HorizontalAlignment="Center" CornerRadius="9">
                                             <TextBlock x:Name="Number" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Number}" />
@@ -115,7 +116,7 @@
                 </Grid>
             </DockPanel>
 
-            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" AutomationProperties.Name="왼쪽 패널 너비" Background="Transparent" />
+            <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" AutomationProperties.Name="왼쪽 패널 너비" Background="Transparent" />
 
             <DockPanel Grid.Column="2">
                 <!-- 양쪽 칸의 너비를 같게 해 가운데 단추가 아래 도구 막대와 나란히 놓이게 한다. -->
@@ -126,6 +127,10 @@
                         <ColumnDefinition Width="Auto" SharedSizeGroup="PageBarSide" />
                     </Grid.ColumnDefinitions>
                     <StackPanel x:Name="PageBarLeft" HorizontalAlignment="Left" VerticalAlignment="Top" Orientation="Horizontal">
+                        <Button x:Name="SidebarButton" AutomationProperties.Name="왼쪽 패널 닫기" Click="OnSidebarToggled" Style="{StaticResource ToolButton}"
+                                ToolTip="왼쪽 패널 닫기">
+                            <Path Data="M1.5,2.5 H14.5 V13.5 H1.5 Z M6,2.5 V13.5" Style="{StaticResource ToolShape}" />
+                        </Button>
                         <Button AutomationProperties.Name="실행 취소" Command="Undo" Content="&#xE7A7;"
                                 Style="{StaticResource IconButton}" ToolTip="실행 취소: 마지막 편집을 되돌립니다. (Ctrl+Z)" />
                         <Button AutomationProperties.Name="다시 실행" Command="Redo" Content="&#xE7A6;"
@@ -304,32 +309,52 @@
                                  ToolTip="띄어쓰기와 대소문자를 구분하지 않고 찾습니다." />
                     </DockPanel>
                 </Border>
-                <StackPanel x:Name="ZoomBar" Height="24" Margin="8,3" HorizontalAlignment="Center" DockPanel.Dock="Bottom" Orientation="Horizontal">
-                    <Button AutomationProperties.Name="너비 맞춤" Command="{x:Static app:AppCommands.FitWidth}"
-                            ToolTip="너비 맞춤: 현재 페이지가 창 너비를 채우도록 배율을 맞춥니다. (Ctrl+9)">
-                        <Button.Style>
-                            <Style BasedOn="{StaticResource ToolButton}" TargetType="Button">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsFitToWidth, ElementName=Viewer}" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource ControlAltFillColorQuarternaryBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <Path Data="M1,2 L1,14 M15,2 L15,14 M4,8 L12,8 M6.5,5.5 L4,8 L6.5,10.5 M9.5,5.5 L12,8 L9.5,10.5" Style="{StaticResource ToolShape}" />
-                    </Button>
-                    <Button Margin="10,0,0,0" AutomationProperties.Name="축소" Command="{x:Static app:AppCommands.ZoomOut}" Content="&#xE738;"
-                            Style="{StaticResource IconButton}" ToolTip="축소 (Ctrl+-)" />
-                    <!-- 슬라이더의 최소 높이(32)가 바보다 크므로 위아래로 넘치게 두어 가운데를 맞춘다. -->
-                    <Slider x:Name="ZoomSlider" Width="120" Margin="4,-4" VerticalAlignment="Center" AutomationProperties.Name="확대/축소"
-                            IsMoveToPointEnabled="True" LargeChange="0.1" Maximum="1" SmallChange="0.02" ValueChanged="OnZoomSliderChanged"
-                            ToolTip="오른쪽으로 밀면 확대, 왼쪽으로 밀면 축소합니다." />
-                    <Button AutomationProperties.Name="확대" Command="{x:Static app:AppCommands.ZoomIn}" Content="&#xE710;"
-                            Style="{StaticResource IconButton}" ToolTip="확대 (Ctrl++)" />
-                    <TextBox x:Name="ZoomBox" Width="68" MinHeight="0" Margin="4,0,0,0" Padding="4,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                             AutomationProperties.Name="배율" KeyDown="OnZoomBoxKeyDown" LostKeyboardFocus="OnBoxLostFocus"
-                             ToolTip="배율(%)을 입력하고 Enter를 누릅니다." />
-                </StackPanel>
+                <DockPanel x:Name="BottomBar" DockPanel.Dock="Bottom">
+                    <StackPanel x:Name="ZoomBar" Height="24" Margin="8,3" HorizontalAlignment="Center" Orientation="Horizontal">
+                        <!-- 그림과 설명은 다음에 누르면 적용될 맞춤을 보여 준다. -->
+                        <Button x:Name="FitButton" Command="{x:Static app:AppCommands.ToggleFit}">
+                            <Button.Style>
+                                <Style BasedOn="{StaticResource ToolButton}" TargetType="Button">
+                                    <Setter Property="AutomationProperties.Name" Value="너비 맞춤" />
+                                    <Setter Property="ToolTip" Value="너비 맞춤: 가장 넓은 페이지가 창 너비를 채웁니다. 다시 누르면 페이지 맞춤으로 바뀝니다. (Ctrl+\)" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsNextFitPage, ElementName=Viewer}" Value="True">
+                                            <Setter Property="AutomationProperties.Name" Value="페이지 맞춤" />
+                                            <Setter Property="ToolTip" Value="페이지 맞춤: 페이지 전체가 창에 들어옵니다. 다시 누르면 너비 맞춤으로 바뀝니다. (Ctrl+\)" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Path>
+                                <Path.Style>
+                                    <Style BasedOn="{StaticResource ToolShape}" TargetType="Path">
+                                        <Setter Property="Data" Value="M1,2 L1,14 M15,2 L15,14 M4,8 L12,8 M6.5,5.5 L4,8 L6.5,10.5 M9.5,5.5 L12,8 L9.5,10.5" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsNextFitPage, ElementName=Viewer}" Value="True">
+                                                <Setter Property="Data" Value="M2,1 L14,1 M2,15 L14,15 M8,4 L8,12 M5.5,6.5 L8,4 L10.5,6.5 M5.5,9.5 L8,12 L10.5,9.5" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Button>
+                        <ToggleButton x:Name="TwoPageButton" AutomationProperties.Name="두 쪽 보기" Checked="OnTwoPageToggled" Unchecked="OnTwoPageToggled"
+                                      Style="{StaticResource ToolToggle}" ToolTip="두 쪽 보기: 두 페이지를 나란히 보여 줍니다. 다시 누르면 한 쪽씩 보여 줍니다.">
+                            <Path Data="M1.5,2.5 H7 V13.5 H1.5 Z M9,2.5 H14.5 V13.5 H9 Z" Style="{StaticResource ToolShape}" />
+                        </ToggleButton>
+                        <Button Margin="10,0,0,0" AutomationProperties.Name="축소" Command="{x:Static app:AppCommands.ZoomOut}" Content="&#xE738;"
+                                Style="{StaticResource IconButton}" ToolTip="축소 (Ctrl+-)" />
+                        <!-- 슬라이더의 최소 높이(32)가 바보다 크므로 위아래로 넘치게 두어 가운데를 맞춘다. -->
+                        <Slider x:Name="ZoomSlider" Width="120" Margin="4,-4" VerticalAlignment="Center" AutomationProperties.Name="확대/축소"
+                                IsMoveToPointEnabled="True" LargeChange="0.1" Maximum="1" SmallChange="0.02" ValueChanged="OnZoomSliderChanged"
+                                ToolTip="오른쪽으로 밀면 확대, 왼쪽으로 밀면 축소합니다." />
+                        <Button AutomationProperties.Name="확대" Command="{x:Static app:AppCommands.ZoomIn}" Content="&#xE710;"
+                                Style="{StaticResource IconButton}" ToolTip="확대 (Ctrl++)" />
+                        <TextBox x:Name="ZoomBox" Width="68" MinHeight="0" Margin="4,0,0,0" Padding="4,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="배율" KeyDown="OnZoomBoxKeyDown" LostKeyboardFocus="OnBoxLostFocus"
+                                 ToolTip="배율(%)을 입력하고 Enter를 누릅니다." />
+                    </StackPanel>
+                </DockPanel>
                 <!-- 밝은 배경이 창 끝에 붙어 보이지 않게 오른쪽을 띄운다. -->
                 <Border BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}" BorderThickness="0,1">
                     <ScrollViewer x:Name="Scroller" Margin="0,0,10,0" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Auto" PanningMode="Both" VerticalScrollBarVisibility="Visible">

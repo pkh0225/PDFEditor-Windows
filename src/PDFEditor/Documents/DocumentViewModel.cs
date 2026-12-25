@@ -69,6 +69,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
     private PdfDocument? _document;
     private string? _filePath;
     private PageItem? _currentPage;
+    private double _widestPage;
 
     /// <summary>파일에서 연 원본. 편집해도 바뀌지 않고, 저장할 때 목차·양식·암호의 바탕이 된다.</summary>
     public PdfDocument? Document => _document;
@@ -79,6 +80,13 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
     public ObservableCollection<PageItem> Pages { get; } = [];
 
     public ThumbnailCache Thumbnails { get; } = new();
+
+    /// <summary>가장 넓은 페이지의 너비(pt). 썸네일의 크기를 서로 맞추는 기준이다.</summary>
+    public double WidestPage
+    {
+        get => _widestPage;
+        private set => Set(ref _widestPage, value);
+    }
 
     public bool HasDocument => _document is not null;
 
@@ -191,6 +199,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IDisposable
 
     private void NotifyState()
     {
+        WidestPage = Pages.Select(page => page.Content.Size.Width).DefaultIfEmpty().Max();
         Notify(nameof(IsBusy));
         Notify(nameof(FilePath));
         Notify(nameof(IsEdited));

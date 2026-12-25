@@ -149,7 +149,7 @@ public sealed partial class PdfView
     private int? PageUnder(Point position)
     {
         if (PageCount == 0) return null;
-        int page = PageAt(position.Y + _offset.Y);
+        int page = PageAt(position);
         return PageRect(page).Contains(position) ? page : null;
     }
 
@@ -392,6 +392,8 @@ public sealed partial class PdfView
     internal bool Press(Point position, int clickCount)
     {
         if (Host is not { } host || _drag is not null || PageCount == 0) return false;
+        // 두 쪽을 함께 볼 때는 누른 쪽이 현재 페이지다. 회전이나 자르기가 그 쪽에 적용된다.
+        if (IsTwoPage && PageUnder(position) is { } pressed) SetCurrentPage(pressed);
         if (Tool == EditTool.Select) return PressToSelect(host, position, clickCount);
         if (PageUnder(position) is not { } page || ToPage(page, position) is not { } point) return false;
         if (Tool is EditTool.Text or EditTool.Note or EditTool.Image or EditTool.Signature)

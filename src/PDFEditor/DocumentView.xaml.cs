@@ -21,6 +21,8 @@ public partial class DocumentView : UserControl
     /// <summary>코드에서 슬라이더를 옮기는 중인가. 그동안의 값 변경 알림으로 배율을 바꾸지 않는다.</summary>
     private bool _isShowingZoom;
     private readonly WindowManager _manager;
+    /// <summary>닫은 왼쪽 패널을 다시 열 때의 너비. 열려 있으면 null이다.</summary>
+    private (GridLength Width, double Minimum)? _closedSidebar;
     /// <summary>고른 페이지들. 편집으로 목록이 바뀌는 동안에도 유지된다.</summary>
     private HashSet<PageItem> _selection = [];
 
@@ -56,6 +58,8 @@ public partial class DocumentView : UserControl
         EmptyState.Visibility = _model.HasDocument ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = _model.HasDocument ? Visibility.Visible : Visibility.Collapsed;
         SetTool(EditTool.Select);
+        ShowSidebar(true);
+        TwoPageButton.IsChecked = false;
         Viewer.Pages = PageContents();
         SelectOnly(_model.CurrentPage);
         ShowPageNumber();
@@ -123,6 +127,42 @@ public partial class DocumentView : UserControl
         Viewer.ZoomPosition = e.NewValue;
         // 100%에 맞춰졌으면 손잡이도 그 자리로 옮긴다.
         ShowZoom();
+    }
+
+    private void OnTwoPageToggled(object sender, RoutedEventArgs e) => Viewer.IsTwoPage = TwoPageButton.IsChecked == true;
+
+    private void OnSidebarToggled(object sender, RoutedEventArgs e) => ShowSidebar(_closedSidebar is not null);
+
+    /// <summary>왼쪽 패널을 열거나 닫는다. 닫는 동안에는 페이지 번호 칸을 아래쪽 바에서 보여 준다.</summary>
+    private void ShowSidebar(bool isShown)
+    {
+        if (isShown == _closedSidebar is null) return;
+        var visibility = isShown ? Visibility.Visible : Visibility.Collapsed;
+        Sidebar.Visibility = SidebarBackground.Visibility = SidebarSplitter.Visibility = visibility;
+        if (_closedSidebar is { } closed)
+        {
+            // 조절 막대의 너비를 알아야 패널이 본문을 밀어내지 않게 제한할 수 있다.
+            UpdateLayout();
+            LimitSidebar();
+            (SidebarColumn.Width, SidebarColumn.MinWidth) = closed;
+            _closedSidebar = null;
+            LimitSidebar();
+            BottomBar.Children.Remove(PageNumberBar);
+            DockPanel.SetDock(PageNumberBar, Dock.Bottom);
+            // 남은 자리를 채우는 목록보다 앞에 두어야 한다.
+            Sidebar.Children.Insert(Sidebar.Children.Count - 1, PageNumberBar);
+        }
+        else
+        {
+            _closedSidebar = (SidebarColumn.Width, SidebarColumn.MinWidth);
+            (SidebarColumn.Width, SidebarColumn.MinWidth) = (new GridLength(0), 0);
+            Sidebar.Children.Remove(PageNumberBar);
+            DockPanel.SetDock(PageNumberBar, Dock.Left);
+            BottomBar.Children.Insert(0, PageNumberBar);
+        }
+        string label = isShown ? "왼쪽 패널 닫기" : "왼쪽 패널 열기";
+        AutomationProperties.SetName(SidebarButton, label);
+        SidebarButton.ToolTip = label;
     }
 
     private void OnEditorSizeChanged(object sender, SizeChangedEventArgs e) => LimitSidebar();

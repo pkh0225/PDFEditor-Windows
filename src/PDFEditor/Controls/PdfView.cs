@@ -9,8 +9,18 @@ using PDFEditor.Pdfium;
 
 namespace PDFEditor.Controls;
 
+/// <summary>페이지를 창에 맞추는 방식.</summary>
+public enum PageFit
+{
+    None,
+    /// <summary>가장 넓은 페이지가 창 너비를 채운다.</summary>
+    Width,
+    /// <summary>페이지 전체가 창에 들어온다.</summary>
+    Page,
+}
+
 /// <summary>
-/// 페이지를 세로로 이어 보여 주는 화면. <see cref="ScrollViewer"/> 안에 <c>CanContentScroll="True"</c>로 넣어 쓴다.
+/// 페이지를 세로로 이어 보여 주는 화면. 한 줄에 한 쪽이나 두 쪽씩 놓는다. <see cref="ScrollViewer"/> 안에 <c>CanContentScroll="True"</c>로 넣어 쓴다.
 /// 보이는 페이지만 그리고, 배율이 커서 한 장이 너무 클 때는 보이는 부분만 그린다.
 /// </summary>
 public sealed partial class PdfView : FrameworkElement, IScrollInfo
@@ -18,7 +28,7 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
     public const double MinimumScale = 0.001;
     public const double MaximumScale = 8;
 
-    /// <summary>페이지 위아래의 간격.</summary>
+    /// <summary>페이지 위아래의 간격. 두 쪽 보기에서는 두 쪽 사이의 간격이기도 하다.</summary>
     private const double Gap = 12;
     /// <summary>페이지 양옆의 최소 여백. 겹쳐 뜨는 세로 스크롤 막대가 페이지에 붙어 보이지 않을 만큼 둔다.</summary>
     private const double SideGap = 28;
@@ -34,11 +44,11 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
 
     private static readonly DependencyPropertyKey ZoomPercentKey = DependencyProperty.RegisterReadOnly(
         nameof(ZoomPercent), typeof(int), typeof(PdfView), new PropertyMetadata(100));
-    private static readonly DependencyPropertyKey IsFitToWidthKey = DependencyProperty.RegisterReadOnly(
-        nameof(IsFitToWidth), typeof(bool), typeof(PdfView), new PropertyMetadata(true));
+    private static readonly DependencyPropertyKey IsNextFitPageKey = DependencyProperty.RegisterReadOnly(
+        nameof(IsNextFitPage), typeof(bool), typeof(PdfView), new PropertyMetadata(true));
 
     public static readonly DependencyProperty ZoomPercentProperty = ZoomPercentKey.DependencyProperty;
-    public static readonly DependencyProperty IsFitToWidthProperty = IsFitToWidthKey.DependencyProperty;
+    public static readonly DependencyProperty IsNextFitPageProperty = IsNextFitPageKey.DependencyProperty;
     public static readonly DependencyProperty BackgroundProperty = Panel.BackgroundProperty.AddOwner(
         typeof(PdfView), new FrameworkPropertyMetadata(Brushes.Transparent, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty PageBorderBrushProperty = DependencyProperty.Register(
@@ -58,13 +68,20 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
     private readonly Dictionary<PageContent, Rendered> _rendered = [];
     private readonly Dictionary<PageContent, Request> _requests = [];
     private IReadOnlyList<PageContent> _pages = [];
+    /// <summary>페이지마다의 위쪽 자리. 한 줄에 놓인 페이지는 값이 같다.</summary>
     private double[] _tops = [];
-    /// <summary>페이지마다의 배율. 너비에 맞출 때는 페이지 크기에 따라 서로 다르고, 아니면 모두 <see cref="_scale"/>이다.</summary>
-    private double[] _scales = [];
+    /// <summary>줄마다의 위쪽 자리.</summary>
+    private double[] _rowTops = [];
+    /// <summary>한 줄에 놓는 페이지 수.</summary>
+    private int _columns = 1;
+    /// <summary>가장 넓은 줄의 너비.</summary>
+    private double _widestRow;
+    /// <summary>창 높이에 맞출 페이지의 높이(pt). 스크롤하거나 주석을 달 때마다 배율이 바뀌지 않게 정해 둔다.</summary>
+    private double _fitHeight;
     private Size _extent;
     private Size _viewport;
     private Vector _offset;
-    /// <summary>현재 페이지의 배율.</summary>
+    /// <summary>모든 페이지에 똑같이 쓰는 배율.</summary>
     private double _scale = 1;
     private double _dpi = 1;
 
@@ -122,6 +139,8 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
     {
         ArgumentNullException.ThrowIfNull(pages);
         double inside = CurrentPageIndex < _tops.Length ? _offset.Y - _tops[CurrentPageIndex] : 0;
+        double scale = _scale;
+        double height = RowHeight(CurrentPageIndex);
         CloseEditor();
         CancelDrag();
         ClearTextSelection();
@@ -129,8 +148,12 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
         _pages = pages;
         KeepSelection();
         CurrentPageIndex = Math.Clamp(current, 0, Math.Max(pages.Count - 1, 0));
+        // 보던 페이지를 돌리거나 지워 높이가 달라졌을 때만 창 높이에 다시 맞춘다.
+        if (RowHeight(CurrentPageIndex) != height) _fitHeight = RowHeight(CurrentPageIndex);
         Relayout();
         ShowScale();
+        // 창에 맞춘 상태에서 기준이 되는 페이지가 바뀌면 배율도 달라진다. 페이지 위의 여백은 그대로다.
+        if (inside > 0) inside *= _scale / scale;
         if (pages.Count > 0) ScrollTo(_offset.X, _tops[CurrentPageIndex] + (isMoving ? -Gap : inside));
         InvalidateVisual();
         UpdateRenders();
@@ -141,7 +164,43 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
 
     public int ZoomPercent => (int)GetValue(ZoomPercentProperty);
 
-    public bool IsFitToWidth => (bool)GetValue(IsFitToWidthProperty);
+    /// <summary>창에 맞추는 방식. 직접 확대하거나 축소하면 풀린다.</summary>
+    public PageFit Fit { get; private set; } = PageFit.Width;
+
+    /// <summary><see cref="ToggleFit"/>이 다음에 페이지 전체를 맞추는가. 아니면 너비를 맞춘다. 직접 확대해도 바뀌지 않는다.</summary>
+    public bool IsNextFitPage => (bool)GetValue(IsNextFitPageProperty);
+
+    /// <summary>두 쪽씩 나란히 보여 주는가. 바꿔도 보던 페이지의 자리를 유지한다.</summary>
+    public bool IsTwoPage
+    {
+        get => _columns == 2;
+        set
+        {
+            if (value == IsTwoPage) return;
+            double inside = 0;
+            double height = 1;
+            if (PageCount > 0)
+            {
+                inside = _offset.Y - _tops[CurrentPageIndex];
+                height = PageRect(CurrentPageIndex).Height;
+            }
+            _columns = value ? 2 : 1;
+            _fitHeight = RowHeight(CurrentPageIndex);
+            Relayout();
+            ShowScale();
+            if (Fit == PageFit.Page) GoToPage(CurrentPageIndex);
+            else if (PageCount > 0)
+            {
+                // 페이지 위의 여백은 배율과 관계없이 크기가 같다.
+                double y = inside <= 0 ? inside : inside / height * PageRect(CurrentPageIndex).Height;
+                ScrollTo(OffsetShowing(CurrentPageIndex), _tops[CurrentPageIndex] + y);
+            }
+            if (_editor is not null) InvalidateArrange();
+            InvalidateVisual();
+            UpdateRenders();
+            ScrollOwner?.InvalidateScrollInfo();
+        }
+    }
 
     public Brush Background
     {
@@ -165,7 +224,15 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
         if (PageCount == 0) return;
         index = Math.Clamp(index, 0, PageCount - 1);
         SetCurrentPage(index);
-        ScrollTo(_offset.X, _tops[index] - Gap);
+        ScrollTo(OffsetShowing(index), _tops[index] - Gap);
+    }
+
+    /// <summary>페이지가 옆으로 벗어나 있으면 보이게 하는 가로 위치. 한 쪽씩 볼 때는 지금 자리를 지킨다.</summary>
+    private double OffsetShowing(int page)
+    {
+        var shown = PageRect(page);
+        bool isInside = shown.Left >= 0 && shown.Right <= _viewport.Width;
+        return !IsTwoPage || isInside ? _offset.X : _offset.X + shown.Left - Gap;
     }
 
     /// <summary>페이지 안의 위치가 화면 맨 위에 오게 옮긴다. 정하지 않은 값(NaN)은 페이지의 끝으로 본다.</summary>
@@ -181,7 +248,7 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
         double y = toScreen.Transform(new Point(
             double.IsNaN(position.X) ? box.Left : position.X, double.IsNaN(position.Y) ? box.Top : position.Y)).Y;
         SetCurrentPage(page);
-        ScrollTo(_offset.X, _offset.Y + Math.Clamp(y, shown.Top, shown.Bottom) - Gap);
+        ScrollTo(OffsetShowing(page), _offset.Y + Math.Clamp(y, shown.Top, shown.Bottom) - Gap);
     }
 
     public void ZoomIn() => ZoomTo(ZoomSteps.FirstOrDefault(step => step > _scale + 0.005, MaximumScale));
@@ -208,47 +275,103 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
 
     private void ZoomTo(double scale, Point anchor)
     {
-        SetValue(IsFitToWidthKey, false);
+        Fit = PageFit.None;
         Rescale(Math.Clamp(scale, MinimumScale, MaximumScale), anchor);
         UpdateCurrentPage();
     }
 
-    /// <summary>모든 페이지의 너비를 창에 맞춘다. 크기가 다른 페이지가 섞여 있어도 저마다 창을 채운다. 창 크기가 바뀌어도 유지된다.</summary>
+    /// <summary>가장 넓은 줄을 창 너비에 맞춘다. 모든 페이지가 같은 배율이므로 좁은 페이지는 그만큼 좁게 보인다. 창 크기가 바뀌어도 유지된다.</summary>
     public void FitToWidth()
     {
-        SetValue(IsFitToWidthKey, true);
+        Fit = PageFit.Width;
+        SetValue(IsNextFitPageKey, true);
         ApplyFit();
+    }
+
+    /// <summary>
+    /// 보고 있는 줄의 높이와 가장 넓은 줄의 너비가 모두 창에 들어오게 하고, 보던 페이지의 맨 위로 옮긴다.
+    /// 스크롤해도 배율은 그대로이고, 창 크기가 바뀌면 그때 보던 페이지에 다시 맞춘다.
+    /// </summary>
+    public void FitToPage()
+    {
+        Fit = PageFit.Page;
+        SetValue(IsNextFitPageKey, false);
+        ApplyFit();
+        GoToPage(CurrentPageIndex);
+    }
+
+    /// <summary>페이지 맞춤과 너비 맞춤을 번갈아 적용한다.</summary>
+    public void ToggleFit()
+    {
+        if (IsNextFitPage) FitToPage();
+        else FitToWidth();
+    }
+
+    /// <summary>PageUp(-1)과 PageDown(1)의 동작. 페이지 맞춤에서는 한 줄씩, 아니면 한 화면씩 움직인다.</summary>
+    public void MovePage(int direction)
+    {
+        if (Fit == PageFit.Page) TurnPage(direction);
+        else if (direction < 0) PageUp();
+        else PageDown();
+    }
+
+    /// <summary>앞뒤 줄의 첫 페이지로 넘긴다. 처음이나 끝이면 그대로 있는다.</summary>
+    private void TurnPage(int direction)
+    {
+        int target = (CurrentPageIndex / _columns + direction) * _columns;
+        if (target >= 0 && target < PageCount) GoToPage(target);
     }
 
     private void ApplyFit()
     {
         if (PageCount == 0) return;
+        _fitHeight = RowHeight(CurrentPageIndex);
         // 페이지의 맨 위가 보이면 그 자리를, 아니면 화면 맨 위를 고정한다.
         double top = _tops[Math.Min(CurrentPageIndex, PageCount - 1)] - _offset.Y;
         double anchor = top >= 0 && top < _viewport.Height ? top : 0;
         Rescale(_scale, new Point(_viewport.Width / 2, anchor));
     }
 
-    /// <summary>너비에 맞출 때 페이지의 배율. 아직 화면 크기를 모르면 지금 배율을 쓴다.</summary>
-    private double FittedScale(PageContent page)
+    /// <summary>가장 넓은 줄이 창 너비에 맞는 배율. 페이지 맞춤이면 높이도 창에 들어오게 한다. 아직 화면 크기를 모르면 지금 배율을 쓴다.</summary>
+    private double FittedScale()
     {
         double available = _viewport.Width - SideGap * 2;
-        return available <= 0 ? _scale : Math.Clamp(available / (page.Size.Width * PointToDip), MinimumScale, MaximumScale);
+        if (available <= 0 || PageCount == 0) return _scale;
+        double scale = MaximumScale;
+        if (Fit == PageFit.Page)
+        {
+            // 픽셀로 반올림해도 창을 넘지 않게 1만큼 여유를 둔다.
+            double height = _viewport.Height - Gap * 2 - 1;
+            if (height <= 0 || _fitHeight <= 0) return _scale;
+            scale = Math.Min(scale, height / (_fitHeight * PointToDip));
+        }
+        for (int first = 0; first < PageCount; first += _columns)
+        {
+            var row = RowPages(first);
+            scale = Math.Min(scale, (available - Gap * (row.Length - 1)) / (row.Sum(page => _pages[page].Size.Width) * PointToDip));
+        }
+        return Math.Max(scale, MinimumScale);
     }
 
-    /// <summary>현재 페이지의 배율을 도구 막대에 보여 준다. 확대와 축소도 이 배율에서 시작한다.</summary>
-    private void ShowScale()
+    /// <summary>페이지와 같은 줄에 놓인 페이지들.</summary>
+    private int[] RowPages(int page)
     {
-        if (CurrentPageIndex < _scales.Length) _scale = _scales[CurrentPageIndex];
-        SetValue(ZoomPercentKey, (int)Math.Round(_scale * 100));
+        int first = page - page % _columns;
+        return first + 1 < Math.Min(first + _columns, PageCount) ? [first, first + 1] : [first];
     }
 
-    /// <summary><paramref name="anchor"/> 아래에 있던 문서의 지점이 같은 자리에 남도록 배율을 바꾼다. 너비에 맞출 때는 페이지마다 배율을 다시 정한다.</summary>
+    /// <summary>페이지가 있는 줄의 높이(pt).</summary>
+    private double RowHeight(int page) => page < PageCount ? RowPages(page).Max(item => _pages[item].Size.Height) : 0;
+
+    /// <summary>배율을 도구 막대에 보여 준다.</summary>
+    private void ShowScale() => SetValue(ZoomPercentKey, (int)Math.Round(_scale * 100));
+
+    /// <summary><paramref name="anchor"/> 아래에 있던 문서의 지점이 같은 자리에 남도록 배율을 바꾼다. 창에 맞출 때는 <paramref name="scale"/> 대신 창에 맞는 배율을 쓴다.</summary>
     private void Rescale(double scale, Point anchor)
     {
         if (PageCount == 0) return;
         double contentY = anchor.Y + _offset.Y;
-        int page = PageAt(contentY);
+        int page = PageAt(anchor);
         var before = PageRect(page);
         // 페이지 사이 여백은 배율과 관계없이 크기가 같으므로 페이지 안의 위치만 비율로 옮긴다.
         double insideY = Math.Clamp(contentY - _tops[page], 0, before.Height);
@@ -271,7 +394,6 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
     {
         if (CurrentPageIndex == index) return;
         CurrentPageIndex = index;
-        if (IsFitToWidth) ShowScale();
         CurrentPageChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -280,38 +402,52 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
     {
         if (PageCount == 0) return;
         // 맨 위나 맨 아래까지 스크롤하면 가운데에 오지 못하는 작은 페이지도 고를 수 있게 한다.
-        if (_offset.Y <= 0) SetCurrentPage(0);
-        else if (_offset.Y >= MaximumOffset.Y) SetCurrentPage(PageCount - 1);
-        else SetCurrentPage(PageAt(_offset.Y + _viewport.Height / 2));
+        int page = _offset.Y <= 0 ? 0 : _offset.Y >= MaximumOffset.Y ? PageCount - 1 : FirstPageAt(_offset.Y + _viewport.Height / 2);
+        // 오른쪽 쪽을 골라 보고 있을 때 같은 줄에서 조금 움직였다고 왼쪽 쪽으로 바뀌지 않게 한다.
+        if (page / _columns != CurrentPageIndex / _columns) SetCurrentPage(page - page % _columns);
     }
 
     // ---- 배치 ----
 
     private (int Width, int Height) PixelSize(int page)
     {
-        double factor = PointToDip * _scales[page] * _dpi;
+        double factor = PointToDip * _scale * _dpi;
         var size = _pages[page].Size;
         return (Math.Max((int)Math.Round(size.Width * factor), 1), Math.Max((int)Math.Round(size.Height * factor), 1));
     }
 
     private void Relayout()
     {
-        _scales = [.. _pages.Select(page => IsFitToWidth ? FittedScale(page) : _scale)];
+        if (Fit != PageFit.None) _scale = FittedScale();
         _tops = new double[PageCount];
+        _rowTops = new double[(PageCount + _columns - 1) / _columns];
         double y = Gap;
-        double widest = 0;
-        for (int page = 0; page < _tops.Length; page++)
+        _widestRow = 0;
+        for (int row = 0; row < _rowTops.Length; row++)
         {
-            var (width, height) = PixelSize(page);
-            _tops[page] = Snap(y);
-            y = _tops[page] + height / _dpi + Gap;
-            widest = Math.Max(widest, width / _dpi);
+            _rowTops[row] = Snap(y);
+            double height = 0;
+            for (int page = row * _columns; page < Math.Min((row + 1) * _columns, PageCount); page++)
+            {
+                _tops[page] = _rowTops[row];
+                height = Math.Max(height, PixelSize(page).Height / _dpi);
+            }
+            y = _rowTops[row] + height + Gap;
+            _widestRow = Math.Max(_widestRow, RowWidth(row * _columns));
         }
-        double contentWidth = widest + SideGap * 2;
+        double contentWidth = _widestRow + SideGap * 2;
         // 너비에 맞출 때 반올림 오차로 가로 스크롤 막대가 생기지 않게 한다.
         if (contentWidth <= _viewport.Width + 1) contentWidth = _viewport.Width;
         _extent = new Size(contentWidth, PageCount == 0 ? 0 : y);
     }
+
+    /// <summary>페이지가 있는 줄의 너비.</summary>
+    private double RowWidth(int page)
+    {
+        var row = RowPages(page);
+        return row.Sum(item => PixelSize(item).Width / _dpi) + Gap * (row.Length - 1);
+    }
+
 
     private double Snap(double value) => Math.Round(value * _dpi) / _dpi;
 
@@ -320,16 +456,30 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
     {
         var (width, height) = PixelSize(page);
         double contentWidth = Math.Max(_extent.Width, _viewport.Width);
-        double x = Snap((contentWidth - width / _dpi) / 2) - _offset.X;
+        // 두 쪽 보기에서 혼자 남은 마지막 쪽은 왼쪽 칸에 둔다.
+        double rowWidth = RowPages(page).Length < _columns ? _widestRow : RowWidth(page);
+        double x = Snap((contentWidth - rowWidth) / 2) - _offset.X;
+        if (page % _columns != 0) x += Snap(PixelSize(page - 1).Width / _dpi + Gap);
         return new Rect(x, _tops[page] - _offset.Y, width / _dpi, height / _dpi);
     }
 
-    /// <summary>문서의 세로 위치에 있는 페이지. 페이지 사이 여백은 위 페이지에 속한다.</summary>
-    private int PageAt(double contentY)
+    /// <summary>문서의 세로 위치에 있는 줄의 첫 페이지. 줄 사이 여백은 위쪽 줄에 속한다.</summary>
+    private int FirstPageAt(double contentY)
     {
-        int found = Array.BinarySearch(_tops, contentY);
+        int found = Array.BinarySearch(_rowTops, contentY);
         if (found < 0) found = ~found - 1;
-        return Math.Clamp(found, 0, Math.Max(_tops.Length - 1, 0));
+        return Math.Clamp(found, 0, Math.Max(_rowTops.Length - 1, 0)) * _columns;
+    }
+
+    /// <summary>문서의 세로 위치에 있는 줄의 마지막 페이지.</summary>
+    private int LastPageAt(double contentY) => Math.Min(FirstPageAt(contentY) + _columns, PageCount) - 1;
+
+    /// <summary>화면의 위치에 있거나, 같은 줄에서 옆으로 가장 가까운 페이지.</summary>
+    private int PageAt(Point position)
+    {
+        int first = FirstPageAt(position.Y + _offset.Y);
+        if (first + 1 >= Math.Min(first + _columns, PageCount)) return first;
+        return position.X < PageRect(first).Right + Gap / 2 ? first : first + 1;
     }
 
     private Vector MaximumOffset => new(
@@ -370,7 +520,7 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
         if (finalSize == _viewport && dpi == _dpi) return;
         _viewport = finalSize;
         _dpi = dpi;
-        if (IsFitToWidth) ApplyFit();
+        if (Fit != PageFit.None) ApplyFit();
         else Relayout();
         // 창이 커져 문서 끝을 넘어선 위치를 되돌린다.
         ScrollTo(_offset.X, _offset.Y);
@@ -394,8 +544,8 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
         var border = new Pen(PageBorderBrush, 1 / _dpi);
         // 고대비 테마의 색은 시스템 색을 따라 바뀌므로 고정할 수 없다.
         if (border.CanFreeze) border.Freeze();
-        int last = PageAt(_offset.Y + _viewport.Height);
-        for (int page = PageAt(_offset.Y); page <= last; page++)
+        int last = LastPageAt(_offset.Y + _viewport.Height);
+        for (int page = FirstPageAt(_offset.Y); page <= last; page++)
         {
             var rect = PageRect(page);
             var outline = rect;
@@ -443,14 +593,16 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
     private void UpdateRenders()
     {
         if (PageCount == 0 || !IsLoaded || _viewport.Width <= 0 || _viewport.Height <= 0) return;
-        int first = PageAt(_offset.Y);
-        int last = PageAt(_offset.Y + _viewport.Height);
-        int from = Math.Max(first - 1, 0);
-        var nearby = Enumerable.Range(from, Math.Min(last + 1, PageCount - 1) - from + 1).Select(Shown).ToHashSet();
+        int first = FirstPageAt(_offset.Y);
+        int last = LastPageAt(_offset.Y + _viewport.Height);
+        // 위아래로 한 줄씩 더 준비한다.
+        int from = Math.Max(first - _columns, 0);
+        int to = Math.Min(last + _columns, PageCount - 1);
+        var nearby = Enumerable.Range(from, to - from + 1).Select(Shown).ToHashSet();
         foreach (var page in _rendered.Keys.Where(page => !nearby.Contains(page)).ToArray()) _rendered.Remove(page);
         foreach (var page in _requests.Keys.Where(page => !nearby.Contains(page)).ToArray()) CancelRequest(page);
 
-        KeepTexts(from, Math.Min(last + 1, PageCount - 1));
+        KeepTexts(from, to);
         for (int page = first; page <= last; page++)
         {
             EnsureFacts(_pages[page]);
@@ -458,8 +610,8 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
             EnsureText(_pages[page]);
             EnsureRendered(page, true);
         }
-        if (last + 1 < PageCount) EnsureRendered(last + 1, false);
-        if (first > 0) EnsureRendered(first - 1, false);
+        for (int page = last + 1; page <= to; page++) EnsureRendered(page, false);
+        for (int page = first - 1; page >= from; page--) EnsureRendered(page, false);
     }
 
     private void EnsureRendered(int page, bool isVisible)
@@ -578,6 +730,14 @@ public sealed partial class PdfView : FrameworkElement, IScrollInfo
                 break;
             case Key.End:
                 ScrollByUser(_offset.X, double.MaxValue);
+                break;
+            // 페이지 맞춤에서는 한 화면 대신 한 페이지씩 넘긴다. 다른 보기의 PageUp과 PageDown은 ScrollViewer가 처리한다.
+            case Key.PageUp when Fit == PageFit.Page && Keyboard.Modifiers == ModifierKeys.None:
+            case Key.Space when Fit == PageFit.Page && Keyboard.Modifiers == ModifierKeys.Shift:
+                TurnPage(-1);
+                break;
+            case Key.PageDown or Key.Space when Fit == PageFit.Page && Keyboard.Modifiers == ModifierKeys.None:
+                TurnPage(1);
                 break;
             case Key.Space when Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):
                 PageUp();

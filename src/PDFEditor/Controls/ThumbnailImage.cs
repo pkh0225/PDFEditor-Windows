@@ -13,6 +13,8 @@ public sealed class ThumbnailImage : FrameworkElement
     private static readonly Size MaximumSize = new(420, 180);
     /// <summary>아주 긴 페이지가 목록을 다 차지하지 않게 하는, 너비에 대한 높이의 최대 비율.</summary>
     private const double MaximumRatio = 2;
+    /// <summary>문서에 아주 넓은 페이지가 섞여 있어도 알아볼 수 있게 하는, 쓸 수 있는 너비에 대한 최소 비율.</summary>
+    private const double MinimumShare = 0.5;
     /// <summary>그림을 다시 그리는 크기 간격(DIP). 너비를 조금 바꿀 때마다 다시 그리지 않게 한다.</summary>
     private const double SizeStep = 80;
 
@@ -24,6 +26,10 @@ public sealed class ThumbnailImage : FrameworkElement
     public static readonly DependencyProperty CacheProperty = DependencyProperty.Register(
         nameof(Cache), typeof(ThumbnailCache), typeof(ThumbnailImage),
         new PropertyMetadata(null, static (sender, _) => ((ThumbnailImage)sender).Reload()));
+
+    public static readonly DependencyProperty WidestPageProperty = DependencyProperty.Register(
+        nameof(WidestPage), typeof(double), typeof(ThumbnailImage),
+        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     private BitmapSource? _image;
     private CancellationTokenSource? _request;
@@ -50,6 +56,13 @@ public sealed class ThumbnailImage : FrameworkElement
         set => SetValue(CacheProperty, value);
     }
 
+    /// <summary>쓸 수 있는 너비를 채울 페이지의 너비(pt). 이보다 좁은 페이지는 그만큼 좁게 보인다. 0이면 저마다 너비를 채운다.</summary>
+    public double WidestPage
+    {
+        get => (double)GetValue(WidestPageProperty);
+        set => SetValue(WidestPageProperty, value);
+    }
+
     private static Size Fit(Size page, Size box)
     {
         double scale = Math.Min(box.Width / page.Width, box.Height / page.Height);
@@ -61,7 +74,8 @@ public sealed class ThumbnailImage : FrameworkElement
         if (Page is not { } page) return default;
         if (double.IsInfinity(availableSize.Width)) return Fit(page.Size, MaximumSize);
         double width = Math.Max(availableSize.Width, 1);
-        return Fit(page.Size, new Size(width, width * MaximumRatio));
+        double share = WidestPage > page.Size.Width ? Math.Max(page.Size.Width / WidestPage, MinimumShare) : 1;
+        return Fit(page.Size, new Size(width * share, width * MaximumRatio));
     }
 
     /// <summary>지금 크기로 선명하게 보이는 데 필요한 픽셀 수.</summary>
