@@ -380,6 +380,7 @@ public sealed partial class WindowTests
                     await CheckAsync(manager);
                     await CheckAnnotationsAsync(manager);
                     await CheckReadingAsync(manager);
+                    await CheckScannedFindAsync(manager);
                     await CheckFormAsync(manager);
                     await CheckThumbnailsAsync(manager);
                     await CheckLayoutAsync(manager);

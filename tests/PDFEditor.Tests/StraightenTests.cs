@@ -35,7 +35,7 @@ public sealed class StraightenTests
         return image;
     }
 
-    private static byte[] Encode(BitmapSource image)
+    internal static byte[] Encode(BitmapSource image)
     {
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
