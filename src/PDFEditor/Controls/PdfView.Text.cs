@@ -116,7 +116,7 @@ public sealed partial class PdfView
     {
         if (_textAnchor is not { } anchor || PageCount == 0) return;
         _textPointer = position;
-        int page = PageAt(Math.Clamp(position.Y, 0, _viewport.Height) + _offset.Y);
+        int page = PageAt(new Point(position.X, Math.Clamp(position.Y, 0, _viewport.Height)));
         // 아직 읽지 않은 페이지는 읽은 뒤 다음 움직임에서 고른다.
         if (TextOf(page) is not { } text || ToPage(page, position) is not { } point) return;
         var focus = new TextPosition(page, text.CaretAt(point));

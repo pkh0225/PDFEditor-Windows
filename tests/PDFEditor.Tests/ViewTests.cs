@@ -62,7 +62,7 @@ public sealed class ViewTests
         using var document = MakeDocument((600, 800), (600, 800));
         var view = new PdfView { Pages = document.Pages };
         Resize(view, 856, 500);
-        Assert.True(view.IsFitToWidth);
+        Assert.Equal(PageFit.Width, view.Fit);
         // 600pt는 100%에서 800 DIP이고 좌우 여백은 28 DIP씩이다.
         Assert.Equal(100, view.ZoomPercent);
         Assert.Equal(view.ViewportWidth, view.ExtentWidth);
@@ -71,33 +71,108 @@ public sealed class ViewTests
     });
 
     [Fact]
-    public void 크기가_다른_페이지도_넘어가기_전부터_저마다_너비에_맞는다() => RunOnSta(() =>
+    public void 크기가_다른_페이지는_가장_넓은_페이지에_맞춘_같은_배율로_보인다() => RunOnSta(() =>
     {
         using var document = MakeDocument((600, 800), (1200, 800), (300, 800));
         var view = new PdfView { Pages = document.Pages };
         Resize(view, 856, 500);
-        // 800pt 높이의 페이지가 저마다 100%, 50%, 200%로 보인다. 어느 페이지를 보고 있어도 배치는 같다.
+        // 가장 넓은 1200pt가 창을 채우는 50%가 모든 페이지에 쓰인다. 어느 페이지를 보고 있어도 배치는 같다.
         double unit = 800 * 96 / 72.0;
-        double height = 12 + (unit + 12) + (unit / 2 + 12) + (unit * 2 + 12);
+        double height = 12 * 4 + unit / 2 * 3;
         Assert.Equal(height, view.ExtentHeight, 2.0);
         Assert.Equal(view.ViewportWidth, view.ExtentWidth);
-        List<int> percents = [];
         for (double y = 0; y <= view.ExtentHeight - 500; y += 50)
         {
             view.SetVerticalOffset(y);
-            // 현재 페이지가 바뀌어도 보던 자리가 튀지 않는다.
             Assert.Equal(y, view.VerticalOffset, 1.0);
             Assert.Equal(height, view.ExtentHeight, 2.0);
-            if (percents.LastOrDefault() != view.ZoomPercent) percents.Add(view.ZoomPercent);
+            Assert.Equal(50, view.ZoomPercent);
         }
-        Assert.Equal([100, 50, 200], percents);
-        // 직접 확대하면 모든 페이지가 같은 배율이 되고, 다시 맞추면 저마다 맞는다.
         view.ZoomTo(1);
         Assert.Equal(12 * 4 + unit * 3, view.ExtentHeight, 2.0);
         Assert.True(view.ExtentWidth > view.ViewportWidth);
         view.FitToWidth();
         Assert.Equal(height, view.ExtentHeight, 2.0);
         Assert.Equal(0, view.HorizontalOffset);
+
+        // 넓은 페이지가 없어지면 남은 페이지에 다시 맞추고, 보던 자리를 지킨다.
+        view.GoToPage(0);
+        view.SetVerticalOffset(12 + unit / 4);
+        view.Update([document.Pages[0], document.Pages[2]], 0, false);
+        Assert.Equal(100, view.ZoomPercent);
+        Assert.Equal(12 + unit / 2, view.VerticalOffset, 2.0);
+    });
+
+    [Fact]
+    public void 맞춤을_누를_때마다_페이지_맞춤과_너비_맞춤이_번갈아_적용된다() => RunOnSta(() =>
+    {
+        using var document = MakeDocument((600, 800), (900, 600), (600, 800), (600, 800));
+        var view = new PdfView { Pages = document.Pages };
+        Resize(view, 1256, 825);
+        double unit = 96 / 72.0;
+        Assert.Equal(PageFit.Width, view.Fit);
+        Assert.Equal(100, view.ZoomPercent);
+        Assert.True(view.IsNextFitPage);
+
+        // 세로 페이지의 높이가 창에 들어오고, 보던 페이지의 맨 위로 옮겨진다.
+        view.GoToPage(2);
+        double top = view.VerticalOffset;
+        view.SetVerticalOffset(top + 100);
+        view.ToggleFit();
+        Assert.Equal(PageFit.Page, view.Fit);
+        Assert.False(view.IsNextFitPage);
+        Assert.Equal(75, view.ZoomPercent);
+        Assert.Equal(2, view.CurrentPageIndex);
+        Assert.Equal(24 + (800 + 600) * unit * 0.75, view.VerticalOffset, 2.0);
+
+        // 스크롤이나 주석처럼 크기가 그대로인 편집으로는 배율이 바뀌지 않는다.
+        view.GoToPage(1);
+        view.Update(document.Pages, 1, false);
+        Assert.Equal(75, view.ZoomPercent);
+        // 창 크기가 바뀌면 보고 있는 가로 페이지에 다시 맞춘다. 높이는 남으므로 너비가 기준이 된다.
+        Resize(view, 1256, 826);
+        Assert.Equal(100, view.ZoomPercent);
+
+        // 직접 확대하면 맞춤만 풀리고 다음에 적용할 맞춤은 그대로다.
+        view.ZoomTo(2);
+        Assert.Equal(PageFit.None, view.Fit);
+        Assert.False(view.IsNextFitPage);
+        view.ToggleFit();
+        Assert.Equal(PageFit.Width, view.Fit);
+        Assert.True(view.IsNextFitPage);
+
+        // 두 쪽 보기에서는 두 쪽이 모두 들어온다.
+        view.GoToPage(3);
+        view.FitToPage();
+        view.IsTwoPage = true;
+        Assert.Equal(PageFit.Page, view.Fit);
+        Assert.True(view.IsPageVisible(2) && view.IsPageVisible(3));
+        Assert.Equal((1256 - 56 - 12) / (1500 * unit) * 100, view.ZoomPercent, 1.0);
+        Assert.Equal(view.ViewportWidth, view.ExtentWidth);
+    });
+
+    [Fact]
+    public void 한_쪽인_문서는_페이지_맞춤에서_스크롤이_생기지_않는다() => RunOnSta(() =>
+    {
+        using var document = MakeDocument((595, 842));
+        var view = new PdfView { Pages = document.Pages };
+        view.FitToPage();
+        for (double height = 300; height < 320; height += 0.7)
+        {
+            Resize(view, 1000, height);
+            Assert.True(view.ExtentHeight <= view.ViewportHeight);
+        }
+    });
+
+    [Fact]
+    public void 두_쪽_보기에서는_가장_넓은_줄에_맞춘다() => RunOnSta(() =>
+    {
+        using var document = MakeDocument((600, 800), (600, 800), (900, 600));
+        var view = new PdfView { Pages = document.Pages, IsTwoPage = true };
+        Resize(view, 1668, 500);
+        // 혼자 남은 가로 페이지는 두 쪽보다 좁으므로 배율에 영향을 주지 않는다.
+        Assert.Equal(100, view.ZoomPercent);
+        Assert.Equal(view.ViewportWidth, view.ExtentWidth);
     });
 
     [Fact]
@@ -132,8 +207,62 @@ public sealed class ViewTests
         double after = (view.VerticalOffset + 300 - doubledTop) / (800 * 96 / 72.0 * 2);
         Assert.Equal(before, after, 2);
         Assert.Equal(200, view.ZoomPercent);
-        Assert.False(view.IsFitToWidth);
+        Assert.Equal(PageFit.None, view.Fit);
         Assert.Equal(1, view.CurrentPageIndex);
+    });
+
+    [Fact]
+    public void 두_쪽씩_나란히_놓고_함께_너비에_맞춘다() => RunOnSta(() =>
+    {
+        using var document = MakeDocument((600, 800), (600, 800), (600, 800), (600, 800), (600, 800));
+        var view = new PdfView { Pages = document.Pages };
+        // 800 DIP 너비의 페이지 두 장, 사이 12, 양옆 28씩.
+        Resize(view, 1668, 500);
+        view.IsTwoPage = true;
+        double height = 800 * 96 / 72.0;
+        Assert.Equal(PageFit.Width, view.Fit);
+        Assert.Equal(100, view.ZoomPercent);
+        Assert.Equal(12 + 3 * (height + 12), view.ExtentHeight, 2.0);
+        Assert.Equal(view.ViewportWidth, view.ExtentWidth);
+        Assert.True(view.IsPageVisible(0) && view.IsPageVisible(1));
+        Assert.False(view.IsPageVisible(2));
+
+        // 같은 줄의 두 쪽은 세로 위치가 같고, 조금 움직여도 고른 쪽이 유지된다.
+        view.GoToPage(2);
+        double row = view.VerticalOffset;
+        view.GoToPage(3);
+        Assert.Equal(row, view.VerticalOffset);
+        view.SetVerticalOffset(row + 20);
+        Assert.Equal(3, view.CurrentPageIndex);
+        view.SetVerticalOffset(0);
+        Assert.Equal(0, view.CurrentPageIndex);
+        // 혼자 남은 마지막 쪽도 커지지 않는다.
+        view.GoToPage(4);
+        Assert.Equal(100, view.ZoomPercent);
+
+        // 한 쪽 보기로 돌아가도 보던 쪽에 머문다.
+        view.GoToPage(3);
+        view.IsTwoPage = false;
+        Assert.Equal(3, view.CurrentPageIndex);
+        Assert.Equal(12 + 3 * (height * 2.015 + 12) - 12, view.VerticalOffset, 3.0);
+        view.IsTwoPage = true;
+        Assert.Equal(row, view.VerticalOffset, 2.0);
+    });
+
+    [Fact]
+    public void 두_쪽_보기에서_확대해도_오른쪽_쪽으로_이동한다() => RunOnSta(() =>
+    {
+        using var document = MakeDocument((600, 800), (600, 400), (600, 800));
+        var view = new PdfView { Pages = document.Pages, IsTwoPage = true };
+        Resize(view, 1000, 500);
+        view.ZoomTo(2);
+        view.GoToPage(0);
+        Assert.False(view.IsPageVisible(1));
+        view.GoToPage(1);
+        Assert.True(view.IsPageVisible(1));
+        Assert.Equal(1, view.CurrentPageIndex);
+        // 줄의 높이는 더 긴 쪽을 따른다.
+        Assert.Equal(12 * 3 + 800 * 96 / 72.0 * 2 * 2, view.ExtentHeight, 2.0);
     });
 
     [Fact]

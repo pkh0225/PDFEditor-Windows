@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using PDFEditor.Controls;
 using PDFEditor.Documents;
+using PDFEditor.Pdfium;
 using PDFEditor.Services;
 
 namespace PDFEditor.Tests;
@@ -19,15 +20,17 @@ public sealed partial class WindowTests
         var model = new DocumentViewModel();
         model.Load(MakeDocument(300, 310), @"C:\배치.pdf");
         var (view, window) = Show(manager, model);
-        await Until(() => view.PdfView.ActualWidth > 0 && view.PdfView.IsFitToWidth);
+        await Until(() => view.PdfView.ActualWidth > 0 && view.PdfView.Fit == PageFit.Width);
         CheckZoomBar(view);
         await CheckMenuMarksAsync(manager, view, window);
         CheckBars(view, window);
         CheckTabStrip(view, Assert.IsType<MainWindow>(window));
         CheckToggleHover(view);
         CheckSidebarChoice(manager);
+        CheckSidebarToggle(view, window);
         CheckHighContrast(view, window);
         await CheckNarrowWindowAsync(view, window);
+        await CheckTwoPageAsync(manager);
     }
 
     /// <summary>주석 도구 막대는 단추로 여닫고, 접으면 켜 둔 도구도 꺼진다. 아래쪽 두 바는 높이가 같다.</summary>
@@ -64,6 +67,109 @@ public sealed partial class WindowTests
         Assert.True(Assert.IsType<SolidColorBrush>(root.Background).Opacity * ((SolidColorBrush)root.Background).Color.A > 200);
         button.ClearValue(key);
         button.IsChecked = false;
+    }
+
+    /// <summary>두 쪽 보기에서 오른쪽 쪽을 누르면 그 쪽이 현재 페이지가 되고, 주석도 그 쪽에 들어간다.</summary>
+    private static async Task CheckTwoPageAsync(WindowManager manager)
+    {
+        var model = new DocumentViewModel();
+        model.Load(MakeDocument(400, 400, 400), @"C:\두 쪽.pdf");
+        var (view, _) = Show(manager, model);
+        var viewer = view.PdfView;
+        await Until(() => viewer.ActualWidth > 0);
+        Named<ToggleButton>(view, "TwoPageButton").IsChecked = true;
+        Assert.True(viewer.IsTwoPage);
+        await Until(() => model.Pages[1].Content.Source.FindFacts(1) is not null);
+        double width = (viewer.ActualWidth - 28 * 2 - 12) / 2;
+        Point At(double x, double y) => new(28 + width + 12 + x / 400 * width, 12 + y / 400 * width);
+        viewer.Tool = EditTool.Rectangle;
+        await Drag(viewer, At(100, 50), At(300, 150));
+        await Until(() => model.Pages[1].Content.Annotations is { Count: 1 });
+        Assert.Null(model.Pages[0].Content.Annotations);
+        var shape = Assert.IsType<ShapeAnnotation>(model.Pages[1].Content.Annotations?[0]);
+        Assert.Equal(100, shape.Bounds.Left, 2.0);
+        Assert.Equal(300, shape.Bounds.Right, 2.0);
+        Assert.Same(model.Pages[1], model.CurrentPage);
+        while (model.CanUndo) model.Undo();
+        viewer.Tool = EditTool.Select;
+        CheckFitButton(view);
+    }
+
+    /// <summary>단추나 페이지 목록을 눌러 초점이 옮겨 가도 본문을 다시 누르지 않고 페이지를 넘길 수 있다. 글을 쓰는 칸은 그대로 둔다.</summary>
+    private static void CheckPageKeys(DocumentView view, Button button)
+    {
+        var viewer = view.PdfView;
+        var row = Assert.IsType<ListBoxItem>(Named<ListBox>(view, "Thumbnails").ItemContainerGenerator.ContainerFromIndex(0));
+        var window = Window.GetWindow(view);
+        Assert.NotNull(window);
+        foreach (var focused in new UIElement[] { button, Named<ToggleButton>(view, "TwoPageButton"), Named<Slider>(view, "ZoomSlider"), row, window })
+        {
+            PressKey(focused, Key.PageDown);
+            Assert.Equal(2, viewer.CurrentPageIndex);
+            Assert.Equal(PageFit.Page, viewer.Fit);
+            PressKey(focused, Key.PageUp);
+            Assert.Equal(0, viewer.CurrentPageIndex);
+        }
+        PressKey(Named<TextBox>(view, "ZoomBox"), Key.PageDown);
+        Assert.Equal(0, viewer.CurrentPageIndex);
+    }
+
+    /// <summary>맞춤 단추는 다음에 적용할 맞춤을 이름으로 알리고, 페이지 맞춤에서만 글쇠로 한 줄씩 넘긴다.</summary>
+    private static void CheckFitButton(DocumentView view)
+    {
+        var viewer = view.PdfView;
+        var button = Named<Button>(view, "FitButton");
+        viewer.GoToPage(0);
+        Assert.Equal("페이지 맞춤", AutomationProperties.GetName(button));
+        AppCommands.ToggleFit.Execute(null, button);
+        Assert.Equal(PageFit.Page, viewer.Fit);
+        Assert.Equal("너비 맞춤", AutomationProperties.GetName(button));
+        // 두 쪽 보기이므로 1-2쪽 다음은 3쪽이다.
+        PressKey(viewer, Key.PageDown);
+        Assert.Equal(2, viewer.CurrentPageIndex);
+        PressKey(viewer, Key.PageDown);
+        Assert.Equal(2, viewer.CurrentPageIndex);
+        PressKey(viewer, Key.PageUp);
+        Assert.Equal(0, viewer.CurrentPageIndex);
+        CheckPageKeys(view, button);
+        AppCommands.ToggleFit.Execute(null, button);
+        Assert.Equal(PageFit.Width, viewer.Fit);
+        Assert.Equal("페이지 맞춤", AutomationProperties.GetName(button));
+        // 페이지 맞춤이 아니면 한 화면씩 움직인다.
+        viewer.ZoomTo(4);
+        viewer.GoToPage(0);
+        double before = viewer.VerticalOffset;
+        PressKey(button, Key.PageDown);
+        Assert.Equal(before + viewer.ViewportHeight * 0.9, viewer.VerticalOffset, 1.0);
+        viewer.FitToWidth();
+        viewer.GoToPage(0);
+    }
+
+    /// <summary>왼쪽 패널을 닫으면 본문이 넓어지고 페이지 번호는 아래쪽 바로 옮겨진다. 다시 열면 원래 너비로 돌아온다.</summary>
+    private static void CheckSidebarToggle(DocumentView view, Window window)
+    {
+        var editor = Named<Grid>(view, "Editor");
+        var sidebar = Named<ColumnDefinition>(view, "SidebarColumn");
+        var page = Named<ColumnDefinition>(view, "PageColumn");
+        var number = Named<StackPanel>(view, "PageNumberBar");
+        var button = Named<Button>(view, "SidebarButton");
+        window.UpdateLayout();
+        double width = sidebar.ActualWidth;
+        double pageWidth = page.ActualWidth;
+        Click(view, "SidebarButton");
+        window.UpdateLayout();
+        Assert.Equal(editor.ActualWidth, page.ActualWidth, 0.5);
+        Assert.Same(Named<DockPanel>(view, "BottomBar"), number.Parent);
+        Assert.True(number.IsVisible);
+        Assert.Equal("왼쪽 패널 열기", AutomationProperties.GetName(button));
+        Click(view, "SidebarButton");
+        window.UpdateLayout();
+        Assert.Equal(width, sidebar.ActualWidth, 0.5);
+        Assert.Equal(pageWidth, page.ActualWidth, 0.5);
+        Assert.Same(Named<DockPanel>(view, "Sidebar"), number.Parent);
+        Assert.True(Named<ListBox>(view, "Thumbnails").ActualHeight > 100);
+        Assert.True(editor.ActualWidth <= view.ActualWidth + 0.5);
+        Assert.Equal("왼쪽 패널 닫기", AutomationProperties.GetName(button));
     }
 
     /// <summary>탭 줄은 탭이 둘 이상일 때만 보인다.</summary>
@@ -182,10 +288,15 @@ public sealed partial class WindowTests
         await CheckAsync("FitMenu", true);
         view.PdfView.ZoomTo(1);
         await CheckAsync("FitMenu", false);
-        await PressAsync("FitMenu", () => view.PdfView.IsFitToWidth);
+        await PressAsync("FitMenu", () => view.PdfView.Fit == PageFit.Width);
         await CheckAsync("FitMenu", true);
+        await CheckAsync("FitPageMenu", false);
+        await PressAsync("FitPageMenu", () => view.PdfView.Fit == PageFit.Page);
+        await CheckAsync("FitPageMenu", true);
+        await CheckAsync("FitMenu", false);
+        await PressAsync("FitMenu", () => view.PdfView.Fit == PageFit.Width);
         // 이미 켜져 있을 때 눌러도 꺼지지 않는다.
-        await PressAsync("FitMenu", () => view.PdfView.IsFitToWidth);
+        await PressAsync("FitMenu", () => view.PdfView.Fit == PageFit.Width);
         await CheckAsync("FitMenu", true);
     }
 
@@ -197,11 +308,11 @@ public sealed partial class WindowTests
         var box = Named<TextBox>(view, "ZoomBox");
         // 화면이 스스로 맞춘 배율을 보여 주는 것만으로 너비 맞춤이 풀리면 안 된다.
         Assert.Equal(viewer.ZoomPosition, slider.Value, 0.001);
-        Assert.True(viewer.IsFitToWidth);
+        Assert.Equal(PageFit.Width, viewer.Fit);
 
         slider.Value = 0;
         Assert.Equal(10, viewer.ZoomPercent);
-        Assert.False(viewer.IsFitToWidth);
+        Assert.Equal(PageFit.None, viewer.Fit);
         slider.Value = 1;
         Assert.Equal(800, viewer.ZoomPercent);
         Assert.Equal("800%", box.Text);
@@ -231,7 +342,7 @@ public sealed partial class WindowTests
         Assert.Equal(0, slider.Value);
         Assert.Equal(5, viewer.ZoomPercent);
         viewer.FitToWidth();
-        Assert.True(viewer.IsFitToWidth);
+        Assert.Equal(PageFit.Width, viewer.Fit);
     }
 
     private static async Task CheckNarrowWindowAsync(DocumentView view, Window window)
@@ -273,6 +384,7 @@ public sealed partial class WindowTests
         CheckFits();
         Assert.True(editor.ActualWidth <= view.ActualWidth + 0.5, $"편집 화면 {editor.ActualWidth}, 창 {view.ActualWidth}");
         Assert.True(sidebar.ActualWidth >= 180);
+        CheckSidebarToggle(view, window);
         // 페이지 편집 바는 좁으면 줄을 바꿔 단추가 모두 보인다.
         var pageBar = Named<Panel>(view, "PageBar");
         Assert.All(pageBar.Children.OfType<Panel>().SelectMany(part => part.Children.OfType<FrameworkElement>()), button =>

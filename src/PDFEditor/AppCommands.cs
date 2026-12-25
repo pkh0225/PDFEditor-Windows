@@ -37,6 +37,10 @@ public static class AppCommands
         new KeyGesture(Key.D0, ModifierKeys.Control, "Ctrl+0"), new KeyGesture(Key.NumPad0, ModifierKeys.Control));
     public static RoutedUICommand FitWidth { get; } = Create("창 너비에 맞추기", nameof(FitWidth),
         new KeyGesture(Key.D9, ModifierKeys.Control, "Ctrl+9"), new KeyGesture(Key.NumPad9, ModifierKeys.Control));
+    public static RoutedUICommand FitPage { get; } = Create("페이지 전체를 창에 맞추기", nameof(FitPage));
+    /// <summary>페이지 맞춤과 너비 맞춤을 번갈아 적용한다. 한글 자판에서는 ₩ 글쇠다.</summary>
+    public static RoutedUICommand ToggleFit { get; } = Create("맞춤 방식 바꾸기", nameof(ToggleFit),
+        new KeyGesture(Key.Oem5, ModifierKeys.Control, "Ctrl+\\"));
 
     public static RoutedUICommand NextTab { get; } = Create("다음 탭", nameof(NextTab), new KeyGesture(Key.Tab, ModifierKeys.Control));
     public static RoutedUICommand PreviousTab { get; } = Create("이전 탭", nameof(PreviousTab), new KeyGesture(Key.Tab, ModifierKeys.Control | ModifierKeys.Shift));

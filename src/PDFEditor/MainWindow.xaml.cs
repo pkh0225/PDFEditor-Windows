@@ -3,8 +3,10 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 using PDFEditor.Controls;
 using PDFEditor.Documents;
 using PDFEditor.Services;
@@ -17,7 +19,7 @@ public partial class MainWindow : Window
     /// <summary>왼쪽 패널이 기본 너비일 때 도구 막대와 본문이 모두 들어가는 창 너비.</summary>
     private const double NarrowestWidth = 720;
     /// <summary>주석 목록까지 열었을 때 모두 들어가는 창 너비.</summary>
-    private const double NarrowestWidthWithList = 830;
+    private const double NarrowestWidthWithList = 860;
 
     private readonly WindowManager _manager;
     private readonly Dictionary<DocumentViewModel, DocumentView> _views = [];
@@ -98,12 +100,34 @@ public partial class MainWindow : Window
         Bind(AppCommands.ZoomOut, () => ActiveViewer?.ZoomOut(), HasViewer);
         Bind(AppCommands.ActualSize, () => ActiveViewer?.ZoomTo(1), HasViewer);
         Bind(AppCommands.FitWidth, () => ActiveViewer?.FitToWidth(), HasViewer);
+        Bind(AppCommands.FitPage, () => ActiveViewer?.FitToPage(), HasViewer);
+        Bind(AppCommands.ToggleFit, () => ActiveViewer?.ToggleFit(), HasViewer);
         Bind(AppCommands.NextTab, () => CycleTab(1), () => Tabs.Count > 1);
         Bind(AppCommands.PreviousTab, () => CycleTab(-1), () => Tabs.Count > 1);
         Bind(AppCommands.DetachTab, DetachTab, () => Tabs.Count > 1);
     }
 
     private bool HasViewer() => ActiveViewer is not null;
+
+    /// <summary>단추나 페이지 목록에 초점이 있어도 본문을 다시 누르지 않고 PageUp과 PageDown으로 넘길 수 있게 한다.</summary>
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Handled || e.Key is not (Key.PageUp or Key.PageDown) || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (ActiveViewer is not { } viewer || UsesPageKeys(e.OriginalSource as DependencyObject)) return;
+        viewer.MovePage(e.Key == Key.PageUp ? -1 : 1);
+        e.Handled = true;
+    }
+
+    /// <summary>PageUp과 PageDown을 스스로 쓰는 곳인가. 본문은 입력 상자가 열려 있는지 따져 직접 처리한다.</summary>
+    private static bool UsesPageKeys(DependencyObject? source)
+    {
+        for (var item = source; item is not null; item = (item is Visual ? VisualTreeHelper.GetParent(item) : null) ?? LogicalTreeHelper.GetParent(item))
+        {
+            if (item is PdfView or TextBoxBase or ComboBox or MenuBase or OutlinePanel or AnnotationPanel) return true;
+        }
+        return false;
+    }
 
     private void Bind(ICommand command, Action execute, Func<bool>? canExecute = null) =>
         CommandBindings.Add(new CommandBinding(command, (_, _) => execute(), (_, e) => e.CanExecute = canExecute?.Invoke() ?? true));
@@ -223,7 +247,11 @@ public partial class MainWindow : Window
         RecentMenu.Items.Add(clear);
     }
 
-    private void OnViewMenuOpened(object sender, RoutedEventArgs e) => FitMenu.IsChecked = ActiveViewer?.IsFitToWidth == true;
+    private void OnViewMenuOpened(object sender, RoutedEventArgs e)
+    {
+        FitMenu.IsChecked = ActiveViewer?.Fit == PageFit.Width;
+        FitPageMenu.IsChecked = ActiveViewer?.Fit == PageFit.Page;
+    }
 
     private void OnHelpMenuOpened(object sender, RoutedEventArgs e) => UpdateMenu.IsChecked = _manager.Settings.ChecksForUpdates;
 

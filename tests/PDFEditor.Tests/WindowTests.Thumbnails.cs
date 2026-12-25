@@ -42,5 +42,29 @@ public sealed partial class WindowTests
             await Until(() => model.Thumbnails.Find(model.Pages[0].Content) is { } image && image.PixelWidth >= Math.Floor(thumbnail.ActualWidth));
             previous = thumbnail.ActualWidth;
         }
+        await CheckMixedThumbnailsAsync(manager);
+    }
+
+    private static List<ThumbnailImage> FindThumbnails(DependencyObject root) => root is ThumbnailImage found ? [found]
+        : [.. Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(root)).SelectMany(index => FindThumbnails(VisualTreeHelper.GetChild(root, index)))];
+
+    /// <summary>가로와 세로 페이지가 섞이면 같은 배율로 보인다. 편집해서 가장 넓은 페이지가 바뀌면 다시 맞춘다.</summary>
+    private static async Task CheckMixedThumbnailsAsync(WindowManager manager)
+    {
+        var model = new DocumentViewModel();
+        // 높이가 200인 페이지들. 마지막 페이지는 너무 좁아 최소 크기로 보인다.
+        model.Load(MakeDocument(300, 400, 150), @"C:\섞인 크기.pdf");
+        var (view, _) = Show(manager, model);
+        var list = Named<ListBox>(view, "Thumbnails");
+        await Until(() => FindThumbnails(list).Count(item => item.ActualWidth > 0) == 3);
+        double WidthOf(int page) => FindThumbnails(list).Single(item => item.Page == model.Pages[page].Content).ActualWidth;
+        double full = WidthOf(1);
+        Assert.Equal(300.0 / 400, WidthOf(0) / full, 0.02);
+        Assert.Equal(0.5, WidthOf(2) / full, 0.02);
+        model.Rotate([model.Pages[1]], true);
+        view.UpdateLayout();
+        Assert.Equal(full, WidthOf(0), 1.0);
+        Assert.Equal(200.0 / 300, WidthOf(1) / full, 0.02);
+        while (model.CanUndo) model.Undo();
     }
 }

@@ -53,6 +53,7 @@
                     <MenuItem Command="{x:Static app:AppCommands.ZoomOut}" />
                     <MenuItem Command="{x:Static app:AppCommands.ActualSize}" />
                     <MenuItem x:Name="FitMenu" IsCheckable="True" Command="{x:Static app:AppCommands.FitWidth}" />
+                    <MenuItem x:Name="FitPageMenu" IsCheckable="True" Command="{x:Static app:AppCommands.FitPage}" />
                 </MenuItem>
                 <MenuItem Header="창(_W)">
                     <MenuItem Command="{x:Static app:AppCommands.NextTab}" />
