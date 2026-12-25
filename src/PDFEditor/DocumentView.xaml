@@ -25,7 +25,7 @@
         <Grid x:Name="Editor" SizeChanged="OnEditorSizeChanged" Visibility="Collapsed">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="180" MinWidth="120" MaxWidth="420" />
-                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="SplitterColumn" Width="Auto" />
                 <!-- 아래 배율 바가 모두 들어가는 너비 -->
                 <ColumnDefinition x:Name="PageColumn" Width="*" MinWidth="340" />
                 <ColumnDefinition Width="Auto" />
@@ -42,8 +42,8 @@
                                  ToolTip="문서의 목차를 보고 편집합니다." />
                 </UniformGrid>
                 <!-- 지금 보는 페이지. 목차를 볼 때도 남겨 둔다. -->
-                <StackPanel Margin="6,4,6,8" HorizontalAlignment="Center" DockPanel.Dock="Bottom" Orientation="Horizontal">
-                    <TextBox x:Name="PageBox" Width="56" Padding="4" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                <StackPanel x:Name="PageNumberBar" Height="24" Margin="6,3" HorizontalAlignment="Center" DockPanel.Dock="Bottom" Orientation="Horizontal">
+                    <TextBox x:Name="PageBox" Width="56" MinHeight="0" Padding="4,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                              AutomationProperties.Name="페이지 번호" KeyDown="OnPageBoxKeyDown" LostKeyboardFocus="OnBoxLostFocus"
                              ToolTip="페이지 번호를 입력하고 Enter를 누르면 이동합니다." />
                     <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
@@ -118,37 +118,66 @@
             <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" AutomationProperties.Name="왼쪽 패널 너비" Background="Transparent" />
 
             <DockPanel Grid.Column="2">
-                <WrapPanel Margin="8,4" HorizontalAlignment="Center" DockPanel.Dock="Top">
-                    <Button AutomationProperties.Name="왼쪽 회전" Click="OnRotateLeft" Style="{StaticResource ToolButton}"
-                            ToolTip="현재 페이지 또는 선택한 페이지를 왼쪽으로 90° 돌립니다.">
-                        <TextBlock FontFamily="{StaticResource IconFont}" FontSize="14" RenderTransformOrigin="0.5,0.5" Text="&#xE7AD;">
-                            <TextBlock.RenderTransform>
-                                <ScaleTransform ScaleX="-1" />
-                            </TextBlock.RenderTransform>
-                        </TextBlock>
-                    </Button>
-                    <Button AutomationProperties.Name="오른쪽 회전" Click="OnRotateRight" Content="&#xE7AD;"
-                            Style="{StaticResource IconButton}" ToolTip="현재 페이지 또는 선택한 페이지를 오른쪽으로 90° 돌립니다." />
-                    <Rectangle Style="{StaticResource ToolDivider}" />
-                    <Button AutomationProperties.Name="페이지 자르기" Click="OnCrop" Content="&#xE7A8;"
-                            Style="{StaticResource IconButton}" ToolTip="페이지 자르기: 현재 페이지에서 표시할 영역을 고릅니다." />
-                    <Button AutomationProperties.Name="페이지 크기 변경" Click="OnResize" Content="&#xE9A6;"
-                            Style="{StaticResource IconButton}" ToolTip="페이지 크기 변경: 선택한 페이지의 용지 크기와 방향을 바꿉니다." />
-                    <Button AutomationProperties.Name="기울기 맞추기" Click="OnStraighten" Style="{StaticResource ToolButton}"
-                            ToolTip="기울기 맞추기: 글자가 있는 페이지를 찾아 기울어져 있으면 수평으로 돌립니다.">
-                        <Path Data="M2.5,5.5 L12,2.5 L13.5,8 L4,11 Z M1,14.5 H15" Style="{StaticResource ToolShape}" />
-                    </Button>
-                    <Rectangle Style="{StaticResource ToolDivider}" />
-                    <Button AutomationProperties.Name="워터마크" Command="{x:Static app:AppCommands.AddWatermark}" Style="{StaticResource ToolButton}"
-                            ToolTip="워터마크: 여러 페이지에 워터마크 글자를 추가합니다.">
-                        <Path Data="M8,1.5 C6,4.5 3.5,7 3.5,10 A4.5,4.5 0 0 0 12.5,10 C12.5,7 10,4.5 8,1.5 Z" Style="{StaticResource ToolShape}" />
-                    </Button>
-                    <Button AutomationProperties.Name="페이지 번호 넣기" Command="{x:Static app:AppCommands.AddNumbers}" Style="{StaticResource ToolButton}"
-                            ToolTip="페이지 번호: 여러 페이지에 번호를 추가합니다.">
-                        <Path Data="M1.5,1.5 H14.5 V14.5 H1.5 Z M6.5,6 L8.5,4.5 V11.5" Style="{StaticResource ToolShape}" />
-                    </Button>
-                </WrapPanel>
-                <WrapPanel x:Name="Tools" Margin="8,0,8,4" HorizontalAlignment="Center" DockPanel.Dock="Top">
+                <!-- 양쪽 칸의 너비를 같게 해 가운데 단추가 아래 도구 막대와 나란히 놓이게 한다. -->
+                <Grid x:Name="PageBar" Margin="8,4" DockPanel.Dock="Top" Grid.IsSharedSizeScope="True">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="PageBarSide" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="PageBarSide" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel x:Name="PageBarLeft" HorizontalAlignment="Left" VerticalAlignment="Top" Orientation="Horizontal">
+                        <Button AutomationProperties.Name="실행 취소" Command="Undo" Content="&#xE7A7;"
+                                Style="{StaticResource IconButton}" ToolTip="실행 취소: 마지막 편집을 되돌립니다. (Ctrl+Z)" />
+                        <Button AutomationProperties.Name="다시 실행" Command="Redo" Content="&#xE7A6;"
+                                Style="{StaticResource IconButton}" ToolTip="다시 실행: 되돌린 편집을 다시 적용합니다. (Ctrl+Y)" />
+                    </StackPanel>
+                    <WrapPanel Grid.Column="1" HorizontalAlignment="Center">
+                        <Button AutomationProperties.Name="왼쪽 회전" Click="OnRotateLeft" Style="{StaticResource ToolButton}"
+                                ToolTip="현재 페이지 또는 선택한 페이지를 왼쪽으로 90° 돌립니다.">
+                            <TextBlock FontFamily="{StaticResource IconFont}" FontSize="14" RenderTransformOrigin="0.5,0.5" Text="&#xE7AD;">
+                                <TextBlock.RenderTransform>
+                                    <ScaleTransform ScaleX="-1" />
+                                </TextBlock.RenderTransform>
+                            </TextBlock>
+                        </Button>
+                        <Button AutomationProperties.Name="오른쪽 회전" Click="OnRotateRight" Content="&#xE7AD;"
+                                Style="{StaticResource IconButton}" ToolTip="현재 페이지 또는 선택한 페이지를 오른쪽으로 90° 돌립니다." />
+                        <Rectangle Style="{StaticResource ToolDivider}" />
+                        <Button AutomationProperties.Name="페이지 자르기" Click="OnCrop" Content="&#xE7A8;"
+                                Style="{StaticResource IconButton}" ToolTip="페이지 자르기: 현재 페이지에서 표시할 영역을 고릅니다." />
+                        <Button AutomationProperties.Name="페이지 크기 변경" Click="OnResize" Content="&#xE9A6;"
+                                Style="{StaticResource IconButton}" ToolTip="페이지 크기 변경: 선택한 페이지의 용지 크기와 방향을 바꿉니다." />
+                        <Button AutomationProperties.Name="기울기 맞추기" Click="OnStraighten" Style="{StaticResource ToolButton}"
+                                ToolTip="기울기 맞추기: 글자가 있는 페이지를 찾아 기울어져 있으면 수평으로 돌립니다.">
+                            <Path Data="M2.5,5.5 L12,2.5 L13.5,8 L4,11 Z M1,14.5 H15" Style="{StaticResource ToolShape}" />
+                        </Button>
+                        <Rectangle Style="{StaticResource ToolDivider}" />
+                        <Button AutomationProperties.Name="워터마크" Command="{x:Static app:AppCommands.AddWatermark}" Style="{StaticResource ToolButton}"
+                                ToolTip="워터마크: 여러 페이지에 워터마크 글자를 추가합니다.">
+                            <Path Data="M8,1.5 C6,4.5 3.5,7 3.5,10 A4.5,4.5 0 0 0 12.5,10 C12.5,7 10,4.5 8,1.5 Z" Style="{StaticResource ToolShape}" />
+                        </Button>
+                        <Button AutomationProperties.Name="페이지 번호 넣기" Command="{x:Static app:AppCommands.AddNumbers}" Style="{StaticResource ToolButton}"
+                                ToolTip="페이지 번호: 여러 페이지에 번호를 추가합니다.">
+                            <Path Data="M1.5,1.5 H14.5 V14.5 H1.5 Z M6.5,6 L8.5,4.5 V11.5" Style="{StaticResource ToolShape}" />
+                        </Button>
+                        <Rectangle Style="{StaticResource ToolDivider}" />
+                        <ToggleButton x:Name="ToolsButton" AutomationProperties.Name="주석 도구" Checked="OnToolsToggled" Unchecked="OnToolsToggled" Style="{StaticResource ToolToggle}"
+                                      ToolTip="주석 도구: 텍스트, 도형, 형광펜, 서명 같은 도구를 아래에 펼치거나 접습니다.">
+                            <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE70F;" />
+                        </ToggleButton>
+                        <Button AutomationProperties.Name="본문 찾기" Command="{x:Static app:AppCommands.Find}" Content="&#xE721;"
+                                Style="{StaticResource IconButton}" ToolTip="찾기: 본문에서 글자를 찾습니다. (Ctrl+F)" />
+                    </WrapPanel>
+                    <StackPanel x:Name="PageBarRight" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top" Orientation="Horizontal">
+                        <Button AutomationProperties.Name="자동 분할" Command="{x:Static app:AppCommands.Split}" Content="&#xE8C6;"
+                                Style="{StaticResource IconButton}" ToolTip="PDF 자동 분할: 지정한 페이지 수마다 새 PDF를 만듭니다." />
+                        <Button AutomationProperties.Name="인쇄" Command="{x:Static app:AppCommands.Print}" Content="&#xE749;"
+                                Style="{StaticResource IconButton}" ToolTip="인쇄: 문서를 인쇄합니다. (Ctrl+P)" />
+                        <Button AutomationProperties.Name="저장" Command="{x:Static app:AppCommands.Save}" Content="&#xE74E;"
+                                Style="{StaticResource IconButton}" ToolTip="저장: 문서를 저장합니다. (Ctrl+S)" />
+                    </StackPanel>
+                </Grid>
+                <WrapPanel x:Name="Tools" Margin="8,0,8,4" HorizontalAlignment="Center" DockPanel.Dock="Top" Visibility="Collapsed">
                     <ToggleButton AutomationProperties.Name="텍스트" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Text}"
                                   ToolTip="텍스트 추가: 클릭한 위치에 글자를 넣습니다.">
                         <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE8D2;" />
@@ -259,21 +288,23 @@
                         <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE8FD;" />
                     </ToggleButton>
                 </WrapPanel>
-                <Border x:Name="FindBar" Margin="8,0,8,4" Padding="6,4" HorizontalAlignment="Right" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                <Border x:Name="FindBar" Margin="8,0,8,4" Padding="6,4" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
                         BorderThickness="1" CornerRadius="6" DockPanel.Dock="Top" KeyDown="OnFindKeyDown" Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBox x:Name="FindBox" Width="220" AutomationProperties.Name="본문에서 찾을 글자" TextChanged="OnFindTextChanged"
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBlock x:Name="FindCount" MinWidth="72" Margin="10,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextAlignment="Center" />
+                            <Button AutomationProperties.Name="이전 찾기" Command="{x:Static app:AppCommands.FindPrevious}" Content="&#xE70E;"
+                                    Style="{StaticResource IconButton}" ToolTip="이전 찾기 (Shift+F3)" />
+                            <Button AutomationProperties.Name="다음 찾기" Command="{x:Static app:AppCommands.FindNext}" Content="&#xE70D;"
+                                    Style="{StaticResource IconButton}" ToolTip="다음 찾기 (F3)" />
+                            <Button AutomationProperties.Name="찾기 닫기" Click="OnFindClose" Content="&#xE711;" Style="{StaticResource IconButton}" ToolTip="찾기 닫기 (Esc)" />
+                        </StackPanel>
+                        <TextBox x:Name="FindBox" AutomationProperties.Name="본문에서 찾을 글자" TextChanged="OnFindTextChanged"
                                  ToolTip="띄어쓰기와 대소문자를 구분하지 않고 찾습니다." />
-                        <TextBlock x:Name="FindCount" MinWidth="72" Margin="10,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextAlignment="Center" />
-                        <Button AutomationProperties.Name="이전 찾기" Command="{x:Static app:AppCommands.FindPrevious}" Content="&#xE70E;"
-                                Style="{StaticResource IconButton}" ToolTip="이전 찾기 (Shift+F3)" />
-                        <Button AutomationProperties.Name="다음 찾기" Command="{x:Static app:AppCommands.FindNext}" Content="&#xE70D;"
-                                Style="{StaticResource IconButton}" ToolTip="다음 찾기 (F3)" />
-                        <Button AutomationProperties.Name="찾기 닫기" Click="OnFindClose" Content="&#xE711;" Style="{StaticResource IconButton}" ToolTip="찾기 닫기 (Esc)" />
-                    </StackPanel>
+                    </DockPanel>
                 </Border>
-                <StackPanel x:Name="ZoomBar" Margin="8,4" HorizontalAlignment="Center" DockPanel.Dock="Bottom" Orientation="Horizontal">
+                <StackPanel x:Name="ZoomBar" Height="24" Margin="8,3" HorizontalAlignment="Center" DockPanel.Dock="Bottom" Orientation="Horizontal">
                     <Button AutomationProperties.Name="너비 맞춤" Command="{x:Static app:AppCommands.FitWidth}"
                             ToolTip="너비 맞춤: 현재 페이지가 창 너비를 채우도록 배율을 맞춥니다. (Ctrl+9)">
                         <Button.Style>
@@ -289,12 +320,13 @@
                     </Button>
                     <Button Margin="10,0,0,0" AutomationProperties.Name="축소" Command="{x:Static app:AppCommands.ZoomOut}" Content="&#xE738;"
                             Style="{StaticResource IconButton}" ToolTip="축소 (Ctrl+-)" />
-                    <Slider x:Name="ZoomSlider" Width="120" Margin="4,0" VerticalAlignment="Center" AutomationProperties.Name="확대/축소"
+                    <!-- 슬라이더의 최소 높이(32)가 바보다 크므로 위아래로 넘치게 두어 가운데를 맞춘다. -->
+                    <Slider x:Name="ZoomSlider" Width="120" Margin="4,-4" VerticalAlignment="Center" AutomationProperties.Name="확대/축소"
                             IsMoveToPointEnabled="True" LargeChange="0.1" Maximum="1" SmallChange="0.02" ValueChanged="OnZoomSliderChanged"
                             ToolTip="오른쪽으로 밀면 확대, 왼쪽으로 밀면 축소합니다." />
                     <Button AutomationProperties.Name="확대" Command="{x:Static app:AppCommands.ZoomIn}" Content="&#xE710;"
                             Style="{StaticResource IconButton}" ToolTip="확대 (Ctrl++)" />
-                    <TextBox x:Name="ZoomBox" Width="68" Margin="4,0,0,0" Padding="4" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    <TextBox x:Name="ZoomBox" Width="68" MinHeight="0" Margin="4,0,0,0" Padding="4,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                              AutomationProperties.Name="배율" KeyDown="OnZoomBoxKeyDown" LostKeyboardFocus="OnBoxLostFocus"
                              ToolTip="배율(%)을 입력하고 Enter를 누릅니다." />
                 </StackPanel>

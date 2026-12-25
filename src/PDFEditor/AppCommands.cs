@@ -41,7 +41,6 @@ public static class AppCommands
     public static RoutedUICommand NextTab { get; } = Create("다음 탭", nameof(NextTab), new KeyGesture(Key.Tab, ModifierKeys.Control));
     public static RoutedUICommand PreviousTab { get; } = Create("이전 탭", nameof(PreviousTab), new KeyGesture(Key.Tab, ModifierKeys.Control | ModifierKeys.Shift));
     public static RoutedUICommand DetachTab { get; } = Create("탭을 새 창으로 이동", nameof(DetachTab));
-    public static RoutedUICommand ToggleTabStrip { get; } = Create("탭 막대 표시", nameof(ToggleTabStrip));
 
     public static RoutedUICommand CheckUpdate { get; } = Create("업데이트 확인…", nameof(CheckUpdate));
     public static RoutedUICommand ToggleUpdateCheck { get; } = Create("실행할 때 업데이트 확인", nameof(ToggleUpdateCheck));

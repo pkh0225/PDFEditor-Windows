@@ -14,7 +14,6 @@ namespace PDFEditor;
 public partial class DocumentView : UserControl
 {
     private const double MaximumSidebarWidth = 420;
-    private const double SplitterWidth = 6;
 
     private readonly DocumentViewModel _model;
     /// <summary>코드에서 목록 선택을 바꾸는 중인가. 그동안의 선택 알림으로 화면을 옮기지 않는다.</summary>
@@ -131,7 +130,8 @@ public partial class DocumentView : UserControl
     /// <summary>창이 좁으면 왼쪽 패널을 줄여 본문과 주석 목록이 창 밖으로 밀려나지 않게 한다. 창을 넓히면 정해 둔 너비로 돌아간다.</summary>
     private void LimitSidebar()
     {
-        double others = SplitterWidth + PageColumn.MinWidth + (IsAnnotationListShown ? AnnotationList.Width : 0);
+        // 테마가 조절 막대를 지정한 너비보다 넓힐 수 있으므로 실제 너비를 쓴다. 작게 잡으면 화면이 창보다 커지면서 제한도 함께 풀린다.
+        double others = SplitterColumn.ActualWidth + PageColumn.MinWidth + (IsAnnotationListShown ? AnnotationList.Width : 0);
         SidebarColumn.MaxWidth = Math.Clamp(Editor.ActualWidth - others, SidebarColumn.MinWidth, MaximumSidebarWidth);
     }
 

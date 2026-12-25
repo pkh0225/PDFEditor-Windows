@@ -101,8 +101,6 @@ public partial class MainWindow : Window
         Bind(AppCommands.NextTab, () => CycleTab(1), () => Tabs.Count > 1);
         Bind(AppCommands.PreviousTab, () => CycleTab(-1), () => Tabs.Count > 1);
         Bind(AppCommands.DetachTab, DetachTab, () => Tabs.Count > 1);
-        Bind(AppCommands.ToggleTabStrip, () => TabStrip.Visibility =
-            TabStrip.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible);
     }
 
     private bool HasViewer() => ActiveViewer is not null;
@@ -122,6 +120,7 @@ public partial class MainWindow : Window
         view.AnnotationListToggled += OnAnnotationListToggled;
         _views[tab] = view;
         Tabs.Add(tab);
+        UpdateTabStrip();
     }
 
     /// <summary>목록에서 탭을 뺀다. 문서는 닫지 않는다.</summary>
@@ -131,8 +130,12 @@ public partial class MainWindow : Window
         if (index < 0) return;
         if (SelectedTab == tab && Tabs.Count > 1) SelectedTab = Tabs[index == Tabs.Count - 1 ? index - 1 : index + 1];
         Tabs.Remove(tab);
+        UpdateTabStrip();
         if (_views.Remove(tab, out var view)) view.AnnotationListToggled -= OnAnnotationListToggled;
     }
+
+    /// <summary>탭이 하나면 창 제목으로 충분하므로 탭 줄을 숨긴다.</summary>
+    private void UpdateTabStrip() => TabStrip.Visibility = Tabs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnAnnotationListToggled(object? sender, EventArgs e) => UpdateMinimumWidth();
 
@@ -223,8 +226,6 @@ public partial class MainWindow : Window
     private void OnViewMenuOpened(object sender, RoutedEventArgs e) => FitMenu.IsChecked = ActiveViewer?.IsFitToWidth == true;
 
     private void OnHelpMenuOpened(object sender, RoutedEventArgs e) => UpdateMenu.IsChecked = _manager.Settings.ChecksForUpdates;
-
-    private void OnWindowMenuOpened(object sender, RoutedEventArgs e) => TabStripMenu.IsChecked = TabStrip.Visibility == Visibility.Visible;
 
     // ---- 창 ----
 
