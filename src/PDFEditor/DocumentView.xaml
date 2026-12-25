@@ -312,7 +312,8 @@
                 <DockPanel x:Name="BottomBar" DockPanel.Dock="Bottom">
                     <StackPanel x:Name="ZoomBar" Height="24" Margin="8,3" HorizontalAlignment="Center" Orientation="Horizontal">
                         <!-- 그림과 설명은 다음에 누르면 적용될 맞춤을 보여 준다. -->
-                        <Button x:Name="FitButton" Command="{x:Static app:AppCommands.ToggleFit}">
+                        <!-- 바의 높이(24)에 아이콘(16)이 잘리지 않게 두 단추의 위아래 여백을 4로 줄인다. -->
+                        <Button x:Name="FitButton" Padding="8,4" Command="{x:Static app:AppCommands.ToggleFit}">
                             <Button.Style>
                                 <Style BasedOn="{StaticResource ToolButton}" TargetType="Button">
                                     <Setter Property="AutomationProperties.Name" Value="너비 맞춤" />
@@ -338,7 +339,7 @@
                                 </Path.Style>
                             </Path>
                         </Button>
-                        <ToggleButton x:Name="TwoPageButton" AutomationProperties.Name="두 쪽 보기" Checked="OnTwoPageToggled" Unchecked="OnTwoPageToggled"
+                        <ToggleButton x:Name="TwoPageButton" Padding="8,4" AutomationProperties.Name="두 쪽 보기" Checked="OnTwoPageToggled" Unchecked="OnTwoPageToggled"
                                       Style="{StaticResource ToolToggle}" ToolTip="두 쪽 보기: 두 페이지를 나란히 보여 줍니다. 다시 누르면 한 쪽씩 보여 줍니다.">
                             <Path Data="M1.5,2.5 H7 V13.5 H1.5 Z M9,2.5 H14.5 V13.5 H9 Z" Style="{StaticResource ToolShape}" />
                         </ToggleButton>

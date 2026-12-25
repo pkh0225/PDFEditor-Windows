@@ -3,7 +3,9 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using PDFEditor.Controls;
 using PDFEditor.Documents;
 using PDFEditor.Pdfium;
@@ -43,9 +45,23 @@ public partial class DocumentView : UserControl
         StartFind();
         StartOutline();
         ShowDocument();
+        // 단추 등은 마우스 이벤트를 처리한 것으로 표시하므로 그런 이벤트도 받는다.
+        AddHandler(MouseUpEvent, new MouseButtonEventHandler(OnMouseReleased), true);
     }
 
     public PdfView PdfView => Viewer;
+
+    /// <summary>
+    /// 단추, 슬라이더, 조절 막대를 마우스로 쓰고 나면 초점을 본문에 돌려주어 글쇠로 바로 페이지를 움직일 수 있게 한다.
+    /// Tab으로 옮겨 간 초점은 그대로 두고, 찾기 막대에서는 Esc와 Enter를 계속 쓸 수 있게 둔다.
+    /// </summary>
+    private void OnMouseReleased(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || !_model.HasDocument) return;
+        if (FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)) is not DependencyObject focused) return;
+        if (focused is not (ButtonBase or Slider or GridSplitter) || focused is not Visual visual) return;
+        if (IsAncestorOf(visual) && !FindBar.IsAncestorOf(visual)) Viewer.Focus();
+    }
 
     private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

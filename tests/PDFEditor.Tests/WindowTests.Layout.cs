@@ -93,6 +93,8 @@ public sealed partial class WindowTests
         while (model.CanUndo) model.Undo();
         viewer.Tool = EditTool.Select;
         CheckFitButton(view);
+        CheckArrowKeys(view);
+        CheckFocusReturn(view);
     }
 
     /// <summary>단추나 페이지 목록을 눌러 초점이 옮겨 가도 본문을 다시 누르지 않고 페이지를 넘길 수 있다. 글을 쓰는 칸은 그대로 둔다.</summary>
@@ -114,6 +116,65 @@ public sealed partial class WindowTests
         Assert.Equal(0, viewer.CurrentPageIndex);
     }
 
+    /// <summary>방향키는 본문만 움직인다. 옆의 확대 슬라이더나 패널 너비 조절 막대로 초점이 옮겨 가면 안 된다.</summary>
+    private static void CheckArrowKeys(DocumentView view)
+    {
+        var viewer = view.PdfView;
+        double sidebar = Named<ColumnDefinition>(view, "SidebarColumn").ActualWidth;
+        viewer.ZoomTo(4);
+        viewer.GoToPage(0);
+        view.UpdateLayout();
+        // 가로로 스크롤할 수 있으면 네 방향 모두 스크롤한다.
+        var (x, y) = (viewer.HorizontalOffset, viewer.VerticalOffset);
+        PressKey(viewer, Key.Down);
+        Assert.True(viewer.VerticalOffset > y);
+        PressKey(viewer, Key.Up);
+        Assert.Equal(y, viewer.VerticalOffset, 0.5);
+        PressKey(viewer, Key.Right);
+        Assert.True(viewer.HorizontalOffset > x);
+        PressKey(viewer, Key.Left);
+        Assert.Equal(x, viewer.HorizontalOffset, 0.5);
+        Assert.Equal(400, viewer.ZoomPercent);
+
+        // 가로로 스크롤할 것이 없으면 좌우로 페이지를 넘긴다. 두 쪽 보기에서는 한 줄씩이다.
+        viewer.FitToWidth();
+        viewer.GoToPage(0);
+        view.UpdateLayout();
+        PressKey(viewer, Key.Right);
+        Assert.Equal(2, viewer.CurrentPageIndex);
+        PressKey(viewer, Key.Right);
+        Assert.Equal(2, viewer.CurrentPageIndex);
+        PressKey(viewer, Key.Left);
+        Assert.Equal(0, viewer.CurrentPageIndex);
+        Named<ToggleButton>(view, "TwoPageButton").IsChecked = false;
+        view.UpdateLayout();
+        PressKey(viewer, Key.Right);
+        Assert.Equal(1, viewer.CurrentPageIndex);
+        PressKey(viewer, Key.Left);
+        Assert.Equal(0, viewer.CurrentPageIndex);
+        Assert.Equal(sidebar, Named<ColumnDefinition>(view, "SidebarColumn").ActualWidth, 0.5);
+    }
+
+    /// <summary>단추, 슬라이더, 조절 막대를 마우스로 쓰고 나면 초점이 본문으로 돌아온다. 입력 칸과 목록은 그대로 둔다.</summary>
+    private static void CheckFocusReturn(DocumentView view)
+    {
+        var window = Window.GetWindow(view);
+        Assert.NotNull(window);
+        var row = Assert.IsType<ListBoxItem>(Named<ListBox>(view, "Thumbnails").ItemContainerGenerator.ContainerFromIndex(0));
+        void Release(UIElement element, bool returns)
+        {
+            FocusManager.SetFocusedElement(window, element);
+            element.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+            Assert.Same(returns ? view.PdfView : element, FocusManager.GetFocusedElement(window));
+        }
+        Release(Named<Button>(view, "FitButton"), true);
+        Release(Named<ToggleButton>(view, "TwoPageButton"), true);
+        Release(Named<Slider>(view, "ZoomSlider"), true);
+        Release(Named<GridSplitter>(view, "SidebarSplitter"), true);
+        Release(Named<TextBox>(view, "ZoomBox"), false);
+        Release(row, false);
+    }
+
     /// <summary>맞춤 단추는 다음에 적용할 맞춤을 이름으로 알리고, 페이지 맞춤에서만 글쇠로 한 줄씩 넘긴다.</summary>
     private static void CheckFitButton(DocumentView view)
     {
@@ -131,6 +192,12 @@ public sealed partial class WindowTests
         Assert.Equal(2, viewer.CurrentPageIndex);
         PressKey(viewer, Key.PageUp);
         Assert.Equal(0, viewer.CurrentPageIndex);
+        // 낮은 아래쪽 바에서도 아이콘의 위아래가 잘리지 않는다.
+        foreach (var owner in new ContentControl[] { button, Named<ToggleButton>(view, "TwoPageButton") })
+        {
+            var icon = Assert.IsType<System.Windows.Shapes.Path>(owner.Content);
+            Assert.Null(LayoutInformation.GetLayoutClip(icon));
+        }
         CheckPageKeys(view, button);
         AppCommands.ToggleFit.Execute(null, button);
         Assert.Equal(PageFit.Width, viewer.Fit);
