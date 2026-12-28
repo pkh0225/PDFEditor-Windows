@@ -44,6 +44,7 @@
                     <MenuItem Command="{x:Static app:AppCommands.Find}" />
                     <MenuItem Command="{x:Static app:AppCommands.FindNext}" />
                     <MenuItem Command="{x:Static app:AppCommands.FindPrevious}" />
+                    <MenuItem Command="{x:Static app:AppCommands.ReadScans}" />
                     <Separator />
                     <MenuItem Command="{x:Static app:AppCommands.AddWatermark}" />
                     <MenuItem Command="{x:Static app:AppCommands.AddNumbers}" />
@@ -63,6 +64,7 @@
                 <MenuItem Header="도움말(_H)" SubmenuOpened="OnHelpMenuOpened">
                     <MenuItem Command="{x:Static app:AppCommands.CheckUpdate}" />
                     <MenuItem x:Name="UpdateMenu" IsCheckable="True" Command="{x:Static app:AppCommands.ToggleUpdateCheck}" />
+                    <MenuItem x:Name="DefaultAppMenu" IsCheckable="True" Command="{x:Static app:AppCommands.UseAsDefault}" />
                     <Separator />
                     <MenuItem Command="{x:Static app:AppCommands.About}" />
                 </MenuItem>

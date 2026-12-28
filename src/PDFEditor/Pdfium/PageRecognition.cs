@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -20,8 +21,11 @@ public sealed partial class PdfDocument
     /// <summary>인식은 CPU를 많이 쓰므로 한 번에 한 페이지만 한다.</summary>
     private static readonly SemaphoreSlim RecognitionGate = new(1, 1);
 
-    /// <summary>인식한 글자. 다시 읽는 데 오래 걸리므로 문서가 열려 있는 동안 남겨 둔다. <see cref="RecognitionGate"/> 안에서만 쓴다.</summary>
-    private readonly Dictionary<(int Index, PageGeometry Geometry), PageText> _recognized = [];
+    /// <summary>인식한 글자. 다시 읽는 데 오래 걸리므로 문서가 열려 있는 동안 남겨 둔다. 화면에서도 바로 찾아 쓴다.</summary>
+    private readonly ConcurrentDictionary<(int Index, PageGeometry Geometry), PageText> _recognized = new();
+
+    /// <summary>이미 인식한 글자. 아직이면 null.</summary>
+    internal PageText? FindRecognized(int index, PageGeometry geometry) => _recognized.GetValueOrDefault((index, geometry));
 
     /// <summary>한국어 인식기가 Windows에 설치되어 있는가. 한국어 인식기는 영문과 숫자도 읽는다.</summary>
     internal static bool CanRecognize => OcrEngine.IsLanguageSupported(new Language("ko"));
@@ -94,6 +98,6 @@ public sealed partial class PdfDocument
         }
         var turns = new byte[places.Count];
         Array.Fill(turns, (byte)content.TurnsFrom(boxes));
-        return new PageText(text.ToString(), [.. places], turns);
+        return new PageText(text.ToString(), [.. places], turns) { IsRecognized = true };
     }
 }

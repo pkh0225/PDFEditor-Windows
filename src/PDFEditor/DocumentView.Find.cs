@@ -21,6 +21,8 @@ public partial class DocumentView
     private int _foundIndex;
     /// <summary>찾은 자리를 한 번이라도 보여 주었는가. 처음에는 넘기지 않고 첫 자리부터 보여 준다.</summary>
     private bool _isFoundRevealed;
+    /// <summary>고른 글자로 찾을 때 그 글자의 자리. 다른 자리로 넘어가지 않고 여기를 현재 결과로 삼는다.</summary>
+    private (int Page, int Start)? _findFrom;
 
     private void StartFind()
     {
@@ -78,6 +80,7 @@ public partial class DocumentView
         _finding = finding;
         PageContent[] pages = PageContents();
         List<FindMatch> found = [];
+        int? chosen = null;
         // 글자 정보가 없는데 Windows에 문자 인식이 없어 읽지 못한 페이지가 있는가.
         bool isUnreadable = false;
         FindCount.Text = "찾는 중…";
@@ -105,6 +108,10 @@ public partial class DocumentView
                     {
                         // 찾은 자리로 옮기려면 페이지의 회전과 영역이 필요하다.
                         await source.ReadFactsAsync(index);
+                        if (_findFrom is { } from && from.Page == page && ranges.ToList().FindIndex(range => range.Start >= from.Start) is >= 0 and var order)
+                        {
+                            chosen = found.Count + order;
+                        }
                         found.AddRange(ranges.Select(range => new FindMatch(page, text.RectsOf(range.Start, range.End))));
                     }
                 }
@@ -116,8 +123,10 @@ public partial class DocumentView
                 if (finding.IsCancellationRequested) return;
             }
             _found = found;
-            _foundIndex = Math.Max(found.FindIndex(match => match.Page >= Viewer.CurrentPageIndex), 0);
-            _isFoundRevealed = false;
+            _foundIndex = chosen ?? Math.Max(found.FindIndex(match => match.Page >= Viewer.CurrentPageIndex), 0);
+            // 고른 글자는 이미 보고 있으므로 Enter를 누르면 바로 다음 자리로 간다.
+            _isFoundRevealed = chosen is not null;
+            _findFrom = null;
             ShowFound();
             if (isUnreadable)
             {
@@ -163,7 +172,19 @@ public partial class DocumentView
         Viewer.Reveal(_found[_foundIndex]);
     }
 
-    private void OnFindTextChanged(object sender, TextChangedEventArgs e) => RestartFind();
+    /// <summary>고른 글자를 문서 전체에서 찾는다.</summary>
+    private void FindSelection((int Page, int Start, string Text) selection)
+    {
+        FindBox.Text = selection.Text;
+        _findFrom = (selection.Page, selection.Start);
+        OpenFind();
+    }
+
+    private void OnFindTextChanged(object sender, TextChangedEventArgs e)
+    {
+        _findFrom = null;
+        RestartFind();
+    }
 
     private async void OnFindKeyDown(object sender, KeyEventArgs e)
     {

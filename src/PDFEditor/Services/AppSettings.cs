@@ -16,7 +16,8 @@ public sealed class AppSettings
 
     private AppSettings(string path) => _path = path;
 
-    private sealed record Stored(List<string>? RecentFiles, WindowPlacement? Window, bool? ChecksForUpdates = null, DateTime? UpdateSnoozedUntil = null);
+    private sealed record Stored(List<string>? RecentFiles, WindowPlacement? Window, bool? ChecksForUpdates = null, DateTime? UpdateSnoozedUntil = null,
+        bool? OffersDefaultApp = null);
 
     /// <summary>설정 파일이 있는 폴더.</summary>
     public string Folder => Path.GetDirectoryName(_path) ?? "";
@@ -32,6 +33,9 @@ public sealed class AppSettings
     /// <summary>이때까지는 새 버전을 저절로 알리지 않는다.</summary>
     public DateTime? UpdateSnoozedUntil { get; private set; }
 
+    /// <summary>앱을 켤 때 PDF 기본 앱이 아니면 기본 앱으로 쓸지 묻는가.</summary>
+    public bool OffersDefaultApp { get; private set; } = true;
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PDFEditor", "settings.json");
 
@@ -46,6 +50,7 @@ public sealed class AppSettings
             settings.Window = stored.Window;
             settings.ChecksForUpdates = stored.ChecksForUpdates ?? true;
             settings.UpdateSnoozedUntil = stored.UpdateSnoozedUntil;
+            settings.OffersDefaultApp = stored.OffersDefaultApp ?? true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -85,6 +90,12 @@ public sealed class AppSettings
         Save();
     }
 
+    public void StopOfferingDefaultApp()
+    {
+        OffersDefaultApp = false;
+        Save();
+    }
+
     private IEnumerable<string> Without(string path) =>
         RecentFiles.Where(item => !string.Equals(item, path, StringComparison.OrdinalIgnoreCase));
 
@@ -93,7 +104,7 @@ public sealed class AppSettings
         try
         {
             if (Path.GetDirectoryName(_path) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
-            File.WriteAllText(_path, JsonSerializer.Serialize(new Stored([.. RecentFiles], Window, ChecksForUpdates, UpdateSnoozedUntil)));
+            File.WriteAllText(_path, JsonSerializer.Serialize(new Stored([.. RecentFiles], Window, ChecksForUpdates, UpdateSnoozedUntil, OffersDefaultApp)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

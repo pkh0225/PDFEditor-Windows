@@ -184,6 +184,36 @@ public static class AnnotationFactory
         return Ink([[start, end]], color, isUnderline ? UnderlineWidth : HighlightWidth, isUnderline ? InkRole.Underline : InkRole.Highlight);
     }
 
+    /// <summary>글줄을 따라 칠하는 형광펜이나 밑줄. 다른 PDF 앱도 알아보는 표준 형식이다. 글줄이 없으면 null.</summary>
+    /// <param name="lines">줄마다의 영역과, 글줄이 시계 반대 방향으로 돌아간 90° 횟수.</param>
+    public static MarkupAnnotation? Mark(IReadOnlyList<(PdfRect Box, int Turns)> lines, bool isUnderline, Color color)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        if (lines.Count == 0) return null;
+        if (!isUnderline) lines = PageText.Separate(lines);
+        var box = new PdfRect(lines.Min(line => line.Box.Left), lines.Min(line => line.Box.Bottom), lines.Max(line => line.Box.Right), lines.Max(line => line.Box.Top));
+        color.A = byte.MaxValue;
+        return new MarkupAnnotation(isUnderline ? NativeMethods.AnnotationUnderline : NativeMethods.AnnotationHighlight, box,
+            [.. lines.Select(line => new[] { TopLeft(line.Box, line.Turns), TopLeft(line.Box, line.Turns + 3), TopLeft(line.Box, line.Turns + 1), TopLeft(line.Box, line.Turns + 2) })],
+            isUnderline ? color : Soften(color), "");
+    }
+
+    /// <summary>
+    /// 글자에 붙이는 형광펜의 색. 투명도를 무시하는 PDF 앱에서도 글자가 가려지지 않게, 투명하게 만드는 대신 흰색을 섞는다.
+    /// </summary>
+    internal static Color Soften(Color color)
+    {
+        static byte Mix(byte value) => (byte)Math.Round(255 - (255 - value) * (HighlightAlpha / 255.0));
+        return Color.FromRgb(Mix(color.R), Mix(color.G), Mix(color.B));
+    }
+
+    /// <summary><see cref="Soften"/>으로 섞기 전의 색.</summary>
+    internal static Color Deepen(Color color)
+    {
+        static byte Separate(byte value) => (byte)Math.Round(Math.Max(255 - (255 - value) / (HighlightAlpha / 255.0), 0));
+        return Color.FromRgb(Separate(color.R), Separate(color.G), Separate(color.B));
+    }
+
     private static InkAnnotation Ink(IReadOnlyList<IReadOnlyList<Point>> strokes, Color color, double width, InkRole role)
     {
         var points = strokes.SelectMany(stroke => stroke).ToArray();

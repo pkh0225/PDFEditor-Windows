@@ -71,6 +71,8 @@ public sealed partial class PdfView
         get => _tool;
         set
         {
+            // 글자를 따라 칠하던 중이면 고르던 자리를 남기지 않는다.
+            if (IsMarking && _textAnchor is not null) ClearTextSelection();
             _tool = value;
             if (value != EditTool.Select)
             {
@@ -359,7 +361,7 @@ public sealed partial class PdfView
     {
         if (Tool != EditTool.Select)
         {
-            Cursor = Cursors.Cross;
+            Cursor = IsMarking && PageUnder(position) is { } marked && IsNearText(marked, position) ? Cursors.IBeam : Cursors.Cross;
             return;
         }
         Cursor? cursor = null;
@@ -382,7 +384,7 @@ public sealed partial class PdfView
     {
         base.OnMouseLeftButtonDown(e);
         e.Handled = Press(e.GetPosition(this), e.ClickCount);
-        if (_textAnchor is null && _drag is not { IsCommitting: false }) return;
+        if (!IsPicking && _drag is not { IsCommitting: false }) return;
         if (CaptureMouse()) return;
         EndTextDrag();
         CancelDrag();
@@ -402,6 +404,8 @@ public sealed partial class PdfView
             Dispatcher.InvokeAsync(() => host.PlaceAsync(page, point));
             return true;
         }
+        // 글자 위에서 시작하면 글자를 따라 칠하고, 빈 곳에서 시작하면 직선으로 칠한다.
+        if (IsMarking && IsNearText(page, position)) return PressText(page, position, 1);
         _drag = new Drag(Tool == EditTool.Draw ? DragMode.Draw : DragMode.Shape, page, point, position) { HasMoved = true };
         return true;
     }
@@ -444,6 +448,7 @@ public sealed partial class PdfView
             ExtendText(position);
             return;
         }
+        if (_scanDrag is not null) return;
         if (_drag is not { IsCommitting: false } drag)
         {
             if (_drag is null && PageCount > 0) UpdateCursor(position);
@@ -518,13 +523,27 @@ public sealed partial class PdfView
     protected override async void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        if (_textAnchor is null && _drag is not { IsCommitting: false }) return;
+        if (!IsPicking && _drag is not { IsCommitting: false }) return;
         e.Handled = true;
         await ReleaseAsync(e.GetPosition(this));
     }
 
     internal async Task ReleaseAsync(Point position)
     {
+        if (_scanDrag is { } scan)
+        {
+            EndTextDrag();
+            if (HasDragged(scan.Position, position)) await SelectScanAsync(scan.Page, scan.Start, position);
+            return;
+        }
+        if (_textAnchor is not null && IsMarking)
+        {
+            ExtendText(position);
+            EndTextDrag();
+            await MarkSelectionAsync(Tool == EditTool.Underline);
+            ClearTextSelection();
+            return;
+        }
         if (EndTextDrag()) return;
         if (_drag is not { IsCommitting: false } drag) return;
         // 놓는 순간의 위치까지 반영한다.
@@ -536,7 +555,7 @@ public sealed partial class PdfView
             if (Host is { } host && drag.Ghost is { } ghost)
             {
                 if (drag.Original is { } original) await host.ChangeAsync(drag.Page, original, drag.GhostPage, ghost);
-                else await host.AddAsync(drag.Page, ghost);
+                else if (!IsMarking || !await MarkScanAsync(drag, position)) await host.AddAsync([(drag.Page, ghost)]);
             }
         }
         finally
@@ -550,6 +569,7 @@ public sealed partial class PdfView
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
+        if (IsMarking && _textAnchor is not null) ClearTextSelection();
         EndTextDrag();
         CancelDrag();
     }
@@ -573,6 +593,11 @@ public sealed partial class PdfView
         {
             case Key.Escape:
                 if (CancelDrag()) return true;
+                if (IsPicking)
+                {
+                    ClearTextSelection();
+                    return true;
+                }
                 if (Tool != EditTool.Select)
                 {
                     host.CancelTool();

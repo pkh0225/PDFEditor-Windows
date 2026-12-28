@@ -74,6 +74,7 @@ public partial class DocumentView : UserControl
         EmptyState.Visibility = _model.HasDocument ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = _model.HasDocument ? Visibility.Visible : Visibility.Collapsed;
         SetTool(EditTool.Select);
+        _scanAnswer = ScanAnswer.None;
         ShowSidebar(true);
         TwoPageButton.IsChecked = false;
         Viewer.Pages = PageContents();

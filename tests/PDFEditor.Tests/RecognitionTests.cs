@@ -62,4 +62,23 @@ public sealed class RecognitionTests
         using var document = MakeScan(0);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PdfDocument.RecognizeTextAsync(document.Pages[0], new CancellationToken(true)));
     }
+
+    [Fact]
+    public async Task 인식한_글자는_낱말째_고른다()
+    {
+        Assert.True(PdfDocument.CanRecognize, "이 테스트에는 Windows의 한국어 문자 인식(OCR)이 필요합니다.");
+        using var document = RecognitionTests.MakeScan(0);
+        var content = document.Pages[0];
+        Assert.True((await content.ReadTextAsync()).IsScan);
+        await PdfDocument.RecognizeTextAsync(content, CancellationToken.None);
+        var text = await content.ReadTextAsync();
+        Assert.True(text is { IsRecognized: true, IsScan: false });
+        // 그림의 (548, 321)이 "홍길동"의 가운데다.
+        var (start, end) = text.SpanAt(new Point(274, 339));
+        Assert.Equal("홍길동", text.Text[start..end]);
+        var line = Assert.Single(text.LinesOf(start, end));
+        Assert.InRange(line.Box.Left, 245, 255);
+        // 돌린 페이지는 그 방향으로 다시 읽어야 한다.
+        Assert.True((await content.Rotate(1).ReadTextAsync()).IsScan);
+    }
 }

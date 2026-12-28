@@ -220,6 +220,8 @@ public partial class DocumentView
         double width = Math.Max(PageWidths.Common(_model.Pages.Select(page => page.Content.Size.Width)), 100);
         List<(PdfDocument Document, IReadOnlyList<int>? Indices)> added = [];
         List<string> failed = [];
+        // 이미지로 만든 페이지는 이미 문서 너비에 맞춰져 있다.
+        HashSet<PdfDocument> files = [];
         bool isKept = false;
         try
         {
@@ -237,6 +239,7 @@ public partial class DocumentView
                     // 암호 입력이나 페이지 선택을 취소하면 아무것도 추가하지 않는다.
                     if (await WindowManager.UnlockAsync(data, name, OwnerWindow) is not { } document) return;
                     added.Add((document, null));
+                    files.Add(document);
                     if (document.PageCount == 1) continue;
                     if (PagePickerWindow.Ask(OwnerWindow, document.Pages, name, "추가할 페이지를 선택하세요", "추가") is not { } indices) return;
                     added[^1] = (document, indices);
@@ -260,6 +263,7 @@ public partial class DocumentView
                 foreach (var (document, _) in added) document.Dispose();
             }
         }
+        await OversizedScan.OfferAsync(OwnerWindow, _model, [.. _model.Pages.Where(page => files.Contains(page.Content.Source))]);
     }
 
     // ---- 키보드 ----

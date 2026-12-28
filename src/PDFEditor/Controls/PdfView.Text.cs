@@ -32,6 +32,9 @@ public sealed partial class PdfView
     private (TextPosition Start, TextPosition End)? _textSelection;
     /// <summary>끌기 시작한 글자, 낱말, 줄의 범위. 끌고 있지 않으면 null이다.</summary>
     private (TextPosition Start, TextPosition End)? _textAnchor;
+    /// <summary>아직 읽지 않은 스캔 페이지에서 끌기 시작한 자리. 놓을 때 글자를 읽을지 묻는다.</summary>
+    private (int Page, Point Start, Point Position)? _scanDrag;
+    private Point _textStart;
     private Point _textPointer;
     private ILookup<int, FindMatch> _matches = Array.Empty<FindMatch>().ToLookup(match => match.Page);
     private FindMatch? _currentMatch;
@@ -43,6 +46,12 @@ public sealed partial class PdfView
     }
 
     public bool HasTextSelection => _textSelection is { } selection && selection.Start != selection.End;
+
+    /// <summary>글자를 끌어 고르는 중인가. 스캔 페이지에서 시작한 끌기도 포함한다.</summary>
+    private bool IsPicking => _textAnchor is not null || _scanDrag is not null;
+
+    /// <summary>글자를 따라 칠할 수 있는 도구인가.</summary>
+    private bool IsMarking => Tool is EditTool.Highlight or EditTool.Underline;
 
     private void StartText() => _textScrollTimer.Tick += (_, _) =>
     {
@@ -56,7 +65,10 @@ public sealed partial class PdfView
 
     // ---- 글자 읽기 ----
 
-    private PageText? TextOf(int page) => _texts.GetValueOrDefault((_pages[page].Source, _pages[page].Index));
+    private PageText? TextOf(int page) =>
+        _texts.GetValueOrDefault((_pages[page].Source, _pages[page].Index)) is { } text ? _pages[page].WithRecognized(text) : null;
+
+    private bool IsNearText(int page, Point position) => TextOf(page) is { } text && ToPage(page, position) is { } point && text.IsNear(point);
 
     /// <summary>보이는 페이지의 글자를 미리 읽어 둔다. 그래야 바로 고를 수 있다.</summary>
     private async void EnsureText(PageContent page)
@@ -88,12 +100,19 @@ public sealed partial class PdfView
     // ---- 선택 ----
 
     /// <summary>본문을 눌러 선택을 시작한다. 두 번 누르면 낱말, 세 번 누르면 줄을 고른다.</summary>
-    /// <returns>본문이 있는 페이지면 true.</returns>
+    /// <returns>본문이 있거나 문자 인식으로 읽을 수 있는 페이지면 true.</returns>
     private bool PressText(int page, Point position, int clickCount)
     {
         ClearTextSelection();
-        if (TextOf(page) is not { Text.Length: > 0 } text || ToPage(page, position) is not { } point) return false;
+        if (TextOf(page) is not { } text || ToPage(page, position) is not { } point) return false;
+        if (text.IsScan)
+        {
+            _scanDrag = (page, point, position);
+            return true;
+        }
+        if (text.Text.Length == 0) return false;
         (int Start, int End) range;
+        (int Start, int End)? shown = null;
         if (clickCount >= 2)
         {
             if (text.IndexAt(point) is not { } index) return false;
@@ -101,11 +120,14 @@ public sealed partial class PdfView
         }
         else
         {
-            int caret = text.CaretAt(point);
-            range = (caret, caret);
+            range = text.SpanAt(point);
+            // 누르기만 했을 때는 낱말도 고르지 않는다.
+            shown = (range.Start, range.Start);
         }
         _textAnchor = (new TextPosition(page, range.Start), new TextPosition(page, range.End));
-        _textSelection = _textAnchor;
+        var (start, end) = shown ?? range;
+        _textSelection = (new TextPosition(page, start), new TextPosition(page, end));
+        _textStart = position;
         _textPointer = position;
         _textScrollTimer.Start();
         InvalidateVisual();
@@ -119,19 +141,24 @@ public sealed partial class PdfView
         int page = PageAt(new Point(position.X, Math.Clamp(position.Y, 0, _viewport.Height)));
         // 아직 읽지 않은 페이지는 읽은 뒤 다음 움직임에서 고른다.
         if (TextOf(page) is not { } text || ToPage(page, position) is not { } point) return;
-        var focus = new TextPosition(page, text.CaretAt(point));
-        _textSelection = (Smaller(anchor.Start, focus), Larger(anchor.End, focus));
+        // 인식한 글자는 낱말째 고르므로, 누르다가 조금 흔들린 것은 끌기로 보지 않는다.
+        if (text.IsRecognized && !HasTextSelection && !HasDragged(_textStart, position)) return;
+        var focus = text.SpanAt(point);
+        _textSelection = Union(anchor, (new TextPosition(page, focus.Start), new TextPosition(page, focus.End)));
         InvalidateVisual();
-
-        static TextPosition Smaller(TextPosition a, TextPosition b) => a.CompareTo(b) <= 0 ? a : b;
-        static TextPosition Larger(TextPosition a, TextPosition b) => a.CompareTo(b) >= 0 ? a : b;
     }
+
+    private static (TextPosition Start, TextPosition End) Union((TextPosition Start, TextPosition End) a, (TextPosition Start, TextPosition End) b) =>
+        (a.Start.CompareTo(b.Start) <= 0 ? a.Start : b.Start, a.End.CompareTo(b.End) >= 0 ? a.End : b.End);
+
+    private static bool HasDragged(Point from, Point to) => (to - from).Length >= 4;
 
     /// <returns>글자를 끌어 고르던 중이었으면 true.</returns>
     private bool EndTextDrag()
     {
-        if (_textAnchor is null) return false;
+        if (!IsPicking) return false;
         _textAnchor = null;
+        _scanDrag = null;
         _textScrollTimer.Stop();
         if (IsMouseCaptured) ReleaseMouseCapture();
         CommandManager.InvalidateRequerySuggested();
@@ -156,9 +183,11 @@ public sealed partial class PdfView
     }
 
     /// <summary>페이지에서 고른 글자의 범위.</summary>
-    private (int Start, int End)? RangeOn(int page, PageText text)
+    private (int Start, int End)? RangeOn(int page, PageText text) => _textSelection is { } selection ? RangeOn(selection, page, text) : null;
+
+    private static (int Start, int End)? RangeOn((TextPosition Start, TextPosition End) selection, int page, PageText text)
     {
-        if (_textSelection is not { } selection || page < selection.Start.Page || page > selection.End.Page) return null;
+        if (page < selection.Start.Page || page > selection.End.Page) return null;
         int start = page == selection.Start.Page ? selection.Start.Index : 0;
         int end = page == selection.End.Page ? Math.Min(selection.End.Index, text.Text.Length) : text.Text.Length;
         return start < end ? (start, end) : null;
@@ -172,8 +201,11 @@ public sealed partial class PdfView
         List<string> parts = [];
         for (int page = selection.Start.Page; page <= Math.Min(selection.End.Page, pages.Count - 1); page++)
         {
-            var text = await pages[page].Source.ReadTextAsync(pages[page].Index);
-            if (RangeOn(page, text) is { } range) parts.Add(text.Text[range.Start..range.End]);
+            var text = await pages[page].ReadTextAsync();
+            if (RangeOn(selection, page, text) is not { } range) continue;
+            string part = text.Text[range.Start..range.End];
+            // 인식한 글자는 낱말마다 빈칸이 붙어 있으므로 줄 끝에 남은 것을 뺀다.
+            parts.Add(text.IsRecognized ? string.Join("\r\n", part.TrimEnd().Split('\n').Select(line => line.TrimEnd())) : part);
         }
         var result = new StringBuilder();
         foreach (char letter in string.Join("\r\n", parts))
@@ -181,6 +213,81 @@ public sealed partial class PdfView
             if (!char.IsControl(letter) || letter is '\r' or '\n' or '\t') result.Append(letter);
         }
         return result.ToString();
+    }
+
+    /// <summary>한 페이지 안에서 고른 글자와 그 자리. 여러 페이지에 걸쳤거나 고른 글자가 없으면 null.</summary>
+    internal (int Page, int Start, string Text)? SelectionOnPage()
+    {
+        if (_textSelection is not { } selection || selection.Start.Page != selection.End.Page || selection.Start.Page >= PageCount) return null;
+        if (TextOf(selection.Start.Page) is not { } text || RangeOn(selection.Start.Page, text) is not { } range) return null;
+        string content = string.Join(' ', text.Text[range.Start..range.End].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return content.Length == 0 ? null : (selection.Start.Page, range.Start, content);
+    }
+
+    /// <summary>고른 글자를 따라 형광펜이나 밑줄을 칠하고 선택을 푼다.</summary>
+    public async Task MarkSelectionAsync(bool isUnderline)
+    {
+        if (Host is not { CanAnnotate: true } host || _textSelection is not { } selection) return;
+        var pages = _pages;
+        var color = host.Style.MarkupColor;
+        List<(int, Annotation)> marks = [];
+        for (int page = selection.Start.Page; page <= Math.Min(selection.End.Page, pages.Count - 1); page++)
+        {
+            try
+            {
+                var text = await pages[page].ReadTextAsync();
+                if (RangeOn(selection, page, text) is { } range
+                    && AnnotationFactory.Mark(text.LinesOf(range.Start, range.End), isUnderline, color) is { } mark) marks.Add((page, mark));
+            }
+            catch (Exception ex) when (ex is InvalidDataException or ObjectDisposedException)
+            {
+                // 손상된 페이지는 건너뛰고 나머지에 칠한다. 탭을 닫는 중일 수도 있다.
+                Trace.TraceWarning($"본문을 읽지 못했습니다: {ex.Message}");
+            }
+        }
+        // 읽는 동안 페이지가 바뀌었으면 엉뚱한 곳에 칠할 수 있다.
+        if (!ReferenceEquals(pages, _pages)) return;
+        ClearTextSelection();
+        if (marks.Count > 0) await host.AddAsync(marks);
+    }
+
+    // ---- 스캔한 페이지 ----
+
+    /// <summary>스캔 페이지에서 끌기를 놓으면 글자를 읽은 뒤 그 사이를 고른다.</summary>
+    /// <param name="start">끌기 시작한 자리의 페이지 좌표.</param>
+    private async Task<bool> SelectScanAsync(int page, Point start, Point position)
+    {
+        if (Host is not { } host || PageCount == 0) return false;
+        // 묻는 동안 화면이 움직일 수 있으므로 놓은 자리를 먼저 페이지 좌표로 바꿔 둔다.
+        int last = PageAt(new Point(position.X, Math.Clamp(position.Y, 0, _viewport.Height)));
+        if (ToPage(page, position) is not { } end) return false;
+        Point? endOnLast = last == page ? null : ToPage(last, position);
+        var pages = _pages;
+        if (!await host.ReadScanAsync(page) || !ReferenceEquals(pages, _pages)) return false;
+        if (TextOf(page) is not { Text.Length: > 0 } text || (IsMarking && !text.IsNear(start))) return false;
+        var from = SpanOn(page, text, start);
+        var to = endOnLast is { } other && TextOf(last) is { Text.Length: > 0 } lastText ? SpanOn(last, lastText, other) : SpanOn(page, text, end);
+        _selected = null;
+        _textSelection = Union(from, to);
+        InvalidateVisual();
+        CommandManager.InvalidateRequerySuggested();
+        return true;
+
+        static (TextPosition, TextPosition) SpanOn(int page, PageText text, Point point)
+        {
+            var (from, to) = text.SpanAt(point);
+            return (new TextPosition(page, from), new TextPosition(page, to));
+        }
+    }
+
+    /// <summary>스캔 페이지에 형광펜이나 밑줄을 그으면 글자를 읽어 그 글자를 따라 칠한다.</summary>
+    /// <returns>직선으로 칠해야 하면 false.</returns>
+    private async Task<bool> MarkScanAsync(Drag drag, Point position)
+    {
+        if (TextOf(drag.Page) is not { IsScan: true } || !await SelectScanAsync(drag.Page, drag.Start, position)) return false;
+        drag.Ghost = null;
+        await MarkSelectionAsync(Tool == EditTool.Underline);
+        return true;
     }
 
     // ---- 찾은 글자 ----
@@ -223,6 +330,14 @@ public sealed partial class PdfView
             foreach (var rect in match.Rects) context.DrawRectangle(brush, null, Transform(toScreen, rect));
         }
         if (TextOf(page) is not { } text || RangeOn(page, text) is not { } range) return;
+        if (IsMarking)
+        {
+            if (Host is { } host && AnnotationFactory.Mark(text.LinesOf(range.Start, range.End), Tool == EditTool.Underline, host.Style.MarkupColor) is { } mark)
+            {
+                DrawAnnotation(context, page, mark);
+            }
+            return;
+        }
         context.PushOpacity(0.35);
         foreach (var rect in text.RectsOf(range.Start, range.End)) context.DrawRectangle(SelectionBrush, null, Transform(toScreen, rect));
         context.Pop();

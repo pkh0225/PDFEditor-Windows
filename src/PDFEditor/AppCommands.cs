@@ -25,6 +25,8 @@ public static class AppCommands
     public static RoutedUICommand FindPrevious { get; } = Create("이전 찾기", nameof(FindPrevious),
         new KeyGesture(Key.F3, ModifierKeys.Shift), new KeyGesture(Key.G, ModifierKeys.Control | ModifierKeys.Shift));
 
+    public static RoutedUICommand ReadScans { get; } = Create("스캔 글자 읽기…", nameof(ReadScans));
+
     public static RoutedUICommand AddWatermark { get; } = Create("워터마크…", nameof(AddWatermark));
     public static RoutedUICommand AddNumbers { get; } = Create("페이지 번호…", nameof(AddNumbers));
 
@@ -48,6 +50,7 @@ public static class AppCommands
 
     public static RoutedUICommand CheckUpdate { get; } = Create("업데이트 확인…", nameof(CheckUpdate));
     public static RoutedUICommand ToggleUpdateCheck { get; } = Create("실행할 때 업데이트 확인", nameof(ToggleUpdateCheck));
+    public static RoutedUICommand UseAsDefault { get; } = Create("PDF 기본 앱으로 사용", nameof(UseAsDefault));
     public static RoutedUICommand About { get; } = Create("PDF 편집기 정보", nameof(About));
 
     private static RoutedUICommand Create(string text, string name, params InputGesture[] gestures) =>

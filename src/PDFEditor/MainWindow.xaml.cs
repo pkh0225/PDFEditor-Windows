@@ -74,6 +74,7 @@ public partial class MainWindow : Window
         BindAsync(AppCommands.Print, () => ActiveView?.PrintAsync() ?? Task.CompletedTask, () => SelectedTab is { HasDocument: true, IsBusy: false });
         BindAsync(AppCommands.CheckUpdate, () => _manager.Updates.CheckAsync(this));
         Bind(AppCommands.ToggleUpdateCheck, () => _manager.Settings.SetChecksForUpdates(!_manager.Settings.ChecksForUpdates));
+        Bind(AppCommands.UseAsDefault, () => DefaultPdfApp.Choose(this));
         Bind(AppCommands.About, () => new AboutWindow { Owner = this }.ShowDialog());
         BindAsync(AppCommands.Exit, async () =>
         {
@@ -92,6 +93,7 @@ public partial class MainWindow : Window
         Bind(AppCommands.Find, () => ActiveView?.OpenFind(), HasViewer);
         BindAsync(AppCommands.FindNext, () => ActiveView?.FindNextAsync(1) ?? Task.CompletedTask, HasViewer);
         BindAsync(AppCommands.FindPrevious, () => ActiveView?.FindNextAsync(-1) ?? Task.CompletedTask, HasViewer);
+        BindAsync(AppCommands.ReadScans, () => ActiveView?.ReadScansAsync() ?? Task.CompletedTask, () => SelectedTab is { HasDocument: true, IsBusy: false });
         BindAsync(AppCommands.AddWatermark, () => ActiveView?.AddLabelsAsync(false) ?? Task.CompletedTask,
             () => SelectedTab is { HasDocument: true, IsBusy: false });
         BindAsync(AppCommands.AddNumbers, () => ActiveView?.AddLabelsAsync(true) ?? Task.CompletedTask,
@@ -253,7 +255,11 @@ public partial class MainWindow : Window
         FitPageMenu.IsChecked = ActiveViewer?.Fit == PageFit.Page;
     }
 
-    private void OnHelpMenuOpened(object sender, RoutedEventArgs e) => UpdateMenu.IsChecked = _manager.Settings.ChecksForUpdates;
+    private void OnHelpMenuOpened(object sender, RoutedEventArgs e)
+    {
+        UpdateMenu.IsChecked = _manager.Settings.ChecksForUpdates;
+        DefaultAppMenu.IsChecked = DefaultPdfApp.IsDefault;
+    }
 
     // ---- 창 ----
 

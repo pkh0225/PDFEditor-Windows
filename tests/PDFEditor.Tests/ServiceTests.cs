@@ -87,5 +87,26 @@ public sealed class ServiceTests : IDisposable
         var reloaded = AppSettings.Load(path);
         Assert.False(reloaded.ChecksForUpdates);
         Assert.Equal(until, reloaded.UpdateSnoozedUntil);
+        Assert.True(reloaded.OffersDefaultApp);
+        reloaded.StopOfferingDefaultApp();
+        Assert.False(AppSettings.Load(path).OffersDefaultApp);
+        Assert.Equal(until, AppSettings.Load(path).UpdateSnoozedUntil);
+    }
+
+    [Theory]
+    [InlineData(@"""C:\앱\PDFEditor.exe"" ""%1""", true)]
+    [InlineData(@"""c:\앱\pdfeditor.exe"" ""%1""", true)]
+    [InlineData(@"""D:\개발\PDFEditor.exe"" ""%1""", false)]
+    [InlineData("", false)]
+    public void 등록된_실행_파일이_지금_앱인지_구분한다(string command, bool expected) =>
+        Assert.Equal(expected, DefaultPdfApp.Opens(command, @"C:\앱\PDFEditor.exe"));
+
+    [Fact]
+    public void 기본_앱_이름이_설치_프로그램과_같다()
+    {
+        // 다른 PDF 앱이 기본 앱이어도, 기본 앱이 없어도 오류 없이 확인한다.
+        _ = DefaultPdfApp.IsDefault;
+        Assert.True(DefaultPdfApp.IsOurs("PDFEditor.Document.pdf"));
+        Assert.False(DefaultPdfApp.IsOurs("MSEdgePDF"));
     }
 }

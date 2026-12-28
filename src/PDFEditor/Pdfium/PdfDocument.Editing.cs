@@ -307,6 +307,35 @@ public sealed partial class PdfDocument
             (paper.Width - width * cosine + height * sine) / 2, (paper.Height - width * sine - height * cosine) / 2), new PdfRect(0, 0, paper.Width, paper.Height), paper);
     }));
 
+    /// <summary>픽셀 수가 용지 크기(pt)와 같은 이미지가 있는가. 읽을 수 없는 페이지면 false.</summary>
+    internal unsafe bool HasPixelSizedImage(PageContent content)
+    {
+        lock (PdfiumLibrary.Sync)
+        {
+            nint page = 0;
+            try
+            {
+                ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
+                var media = content.Geometry.Media ?? ReadBoxes(content.Index).Media;
+                page = LoadPage(content.Index);
+                return AnyImage(page, image =>
+                {
+                    uint width, height;
+                    return NativeMethods.FPDFImageObj_GetImagePixelSize(image, &width, &height) != 0
+                        && Math.Abs(width - media.Width) <= 1 && Math.Abs(height - media.Height) <= 1;
+                });
+            }
+            catch (InvalidDataException)
+            {
+                return false;
+            }
+            finally
+            {
+                if (page != 0) NativeMethods.FPDF_ClosePage(page);
+            }
+        }
+    }
+
     /// <summary>글줄의 기울기(도). 글자가 없으면 null.</summary>
     internal static double? MeasureSkew(PageContent content)
     {

@@ -725,6 +725,8 @@ public sealed partial class PdfDocument
             NativeMethods.FPDFAnnot_AppendAttachmentPoints(annotation, &quad);
         }
         SetColor(annotation, markup.Color, false);
+        // PDFium은 밑줄을 항상 페이지 좌표의 아래쪽에 긋는다. 돌아간 글에서도 글자 밑에 오도록 직접 그린다.
+        if (markup.Subtype == NativeMethods.AnnotationUnderline && markup.Quads.Count > 0) NativeMethods.FPDFAnnot_SetAP(annotation, 0, ToOperators(markup.Art));
     }
 
     private static void WriteShape(nint annotation, ShapeAnnotation shape)

@@ -14,6 +14,18 @@ internal static unsafe partial class NativeMethods
 
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFPage_GetObject(nint page, int index);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int FPDFFormObj_CountObjects(nint formObject);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint FPDFFormObj_GetObject(nint formObject, uint index);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial int FPDF_GetFormType(nint document);
 
     [LibraryImport(Library)]
@@ -273,6 +285,8 @@ internal static unsafe partial class NativeMethods
 
     internal const int PathObject = 2;
     internal const int ImageObject = 3;
+    /// <summary>다른 개체들을 담은 개체. (FPDF_PAGEOBJ_FORM)</summary>
+    internal const int FormObject = 5;
     /// <summary>알파를 미리 곱한 BGRA. (FPDFBitmap_BGRA_Premul)</summary>
     internal const int BitmapBgraPremultiplied = 5;
 

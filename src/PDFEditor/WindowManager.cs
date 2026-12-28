@@ -129,13 +129,14 @@ public sealed class WindowManager(AppSettings settings, string? recoveryFolder =
         if (!_opening.Add(path)) return;
 
         var target = window.SelectedTab;
+        DocumentViewModel? opened = null;
         window.Cursor = Cursors.AppStarting;
         try
         {
             byte[] data = await File.ReadAllBytesAsync(path);
             if (await UnlockAsync(data, Path.GetFileName(path), window) is not { } document) return;
             Settings.AddRecentFile(path);
-            Show(document, path, window, target);
+            opened = Show(document, path, window, target);
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -151,6 +152,7 @@ public sealed class WindowManager(AppSettings settings, string? recoveryFolder =
             _opening.Remove(path);
             window.Cursor = null;
         }
+        if (opened is not null) await OversizedScan.OfferAsync(_windows.FirstOrDefault(item => item.Tabs.Contains(opened)), opened, [.. opened.Pages]);
     }
 
     /// <summary>필요하면 맞을 때까지 암호를 물어 문서를 연다. 취소하면 null.</summary>
@@ -211,7 +213,8 @@ public sealed class WindowManager(AppSettings settings, string? recoveryFolder =
     /// <summary>닫은 문서의 복구 사본을 지운다.</summary>
     internal void Forget(DocumentViewModel tab) => Keeper.Forget(tab);
 
-    private void Show(PdfDocument document, string? path, MainWindow window, DocumentViewModel? target, Guid? recovered = null)
+    /// <returns>문서를 연 탭. 그동안 모든 창을 닫았으면 null.</returns>
+    private DocumentViewModel? Show(PdfDocument document, string? path, MainWindow window, DocumentViewModel? target, Guid? recovered = null)
     {
         // 파일을 읽는 동안 창을 닫았을 수 있다.
         if (!_windows.Contains(window))
@@ -219,7 +222,7 @@ public sealed class WindowManager(AppSettings settings, string? recoveryFolder =
             if (ActiveWindow is not { } other)
             {
                 document.Dispose();
-                return;
+                return null;
             }
             window = other;
         }
@@ -232,6 +235,7 @@ public sealed class WindowManager(AppSettings settings, string? recoveryFolder =
         Keeper.Watch(target, recovered);
         window.SelectedTab = target;
         CommandManager.InvalidateRequerySuggested();
+        return target;
     }
 
     /// <summary>새 문서는 저장할 곳을 고르게 하고, 편집한 파일은 원본을 덮어쓸지 묻는다.</summary>

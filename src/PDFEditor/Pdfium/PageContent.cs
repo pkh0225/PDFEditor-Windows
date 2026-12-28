@@ -46,6 +46,14 @@ public sealed record PageContent(PdfDocument Source, int Index, PageGeometry Geo
     public async Task<IReadOnlyList<Annotation>> ReadAnnotationsAsync() =>
         Annotations ?? (await Source.ReadFactsAsync(Index)).Annotations;
 
+    /// <summary>파일의 글자. 글자 정보가 없는 페이지에서 이미 인식한 글자가 있으면 그것을 쓴다.</summary>
+    /// <exception cref="System.IO.InvalidDataException">페이지를 읽을 수 없다.</exception>
+    public async Task<PageText> ReadTextAsync() => WithRecognized(await Source.ReadTextAsync(Index));
+
+    /// <summary>파일에서 읽은 <paramref name="text"/>가 비어 있고 이미 인식한 글자가 있으면 그것으로 바꾼다.</summary>
+    internal PageText WithRecognized(PageText text) =>
+        string.IsNullOrWhiteSpace(text.Text) ? Source.FindRecognized(Index, Geometry) ?? text : text;
+
     /// <summary>주석과 양식 값만 다르고 나머지는 같은 페이지인가.</summary>
     public bool IsSamePage(PageContent other) =>
         ReferenceEquals(Source, other.Source) && Index == other.Index && Geometry == other.Geometry;

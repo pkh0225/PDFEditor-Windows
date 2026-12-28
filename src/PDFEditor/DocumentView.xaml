@@ -218,11 +218,11 @@
                     </ToggleButton>
                     <Rectangle Style="{StaticResource ToolDivider}" />
                     <ToggleButton AutomationProperties.Name="형광펜" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Highlight}"
-                                  ToolTip="형광펜: 드래그하면 시작점과 끝점을 잇는 직선으로 칠합니다.">
+                                  ToolTip="형광펜: 글자 위에서 드래그하면 글자를 따라 칠하고, 빈 곳에서 드래그하면 직선으로 칠합니다.">
                         <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE7E6;" />
                     </ToggleButton>
                     <ToggleButton AutomationProperties.Name="밑줄" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Underline}"
-                                  ToolTip="밑줄: 드래그하면 시작점과 끝점을 잇는 직선으로 긋습니다.">
+                                  ToolTip="밑줄: 글자 위에서 드래그하면 글자를 따라 긋고, 빈 곳에서 드래그하면 직선으로 긋습니다.">
                         <Path Data="M4,1.5 V7 A4,4 0 0 0 12,7 V1.5 M2.5,14.5 H13.5" Style="{StaticResource ToolShape}" />
                     </ToggleButton>
                     <ToggleButton AutomationProperties.Name="메모" Checked="OnToolChecked" Unchecked="OnToolUnchecked" Style="{StaticResource ToolToggle}" Tag="{x:Static controls:EditTool.Note}"
@@ -361,7 +361,13 @@
                     <ScrollViewer x:Name="Scroller" Margin="0,0,10,0" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Auto" PanningMode="Both" VerticalScrollBarVisibility="Visible">
                         <controls:PdfView x:Name="Viewer" Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
                                           PageBorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
-                                          SelectionBrush="{DynamicResource AccentFillColorDefaultBrush}" />
+                                          ContextMenuOpening="OnTextContextMenuOpening"
+                                          SelectionBrush="{DynamicResource AccentFillColorDefaultBrush}">
+                            <controls:PdfView.ContextMenu>
+                                <!-- 고른 글자에 맞춰 열 때 채운다. -->
+                                <ContextMenu />
+                            </controls:PdfView.ContextMenu>
+                        </controls:PdfView>
                     </ScrollViewer>
                 </Border>
             </DockPanel>

@@ -136,6 +136,19 @@ public sealed partial class DocumentViewModel
         });
     }
 
+    /// <summary>스캔 해상도가 용지 크기로 잘못 저장된 페이지들을 보이는 방향의 A4에 맞춘다. 보던 페이지는 그대로 있는다.</summary>
+    public async Task FitToA4Async(IReadOnlyCollection<PageItem> targets)
+    {
+        RequireModification();
+        await RunBusyAsync(async () =>
+        {
+            (PageItem Item, PageContent Content)[] pages = [.. InOrder(targets).Select(page => (page, page.Content))];
+            var changes = await Task.Run(() => pages.ToDictionary(page => page.Item, page => PdfDocument.FitContent(page.Content, OversizedScan.PaperFor(page.Content.Size)).Pages[0]));
+            _added.AddRange(changes.Values.Select(content => content.Source));
+            Replace(changes, CurrentPage);
+        });
+    }
+
     /// <summary>내용 크기는 그대로 두고, 보이던 부분의 가운데를 기준으로 용지만 바꾼다.</summary>
     private static PageContent Center(PageContent content, Size paper)
     {
@@ -277,32 +290,34 @@ public sealed partial class DocumentViewModel
     private PageState[] Snapshot() => [.. Pages.Select(page => new PageState(page, page.Content))];
 
     /// <summary>순서는 그대로 두고 일부 페이지의 내용만 바꾼다.</summary>
-    private void Replace(IReadOnlyDictionary<PageItem, PageContent> changes)
+    /// <param name="focus">바꾼 뒤 보여 줄 페이지. 주지 않으면 처음으로 바뀐 페이지다.</param>
+    private void Replace(IReadOnlyDictionary<PageItem, PageContent> changes, PageItem? focus = null)
     {
         PageState[] after = [.. Snapshot().Select(state => changes.TryGetValue(state.Item, out var changed) ? state with { Content = changed } : state)];
         if (after.SequenceEqual(Snapshot())) return;
-        Perform(after, null);
+        Perform(after, focus is null ? null : [focus], focus);
     }
 
-    private void Perform(PageState[] after, IReadOnlyList<PageItem>? selection) => Perform(new DocumentState(after, _outline), selection);
+    private void Perform(PageState[] after, IReadOnlyList<PageItem>? selection, PageItem? focus = null) =>
+        Perform(new DocumentState(after, _outline), selection, focus);
 
-    private void Perform(DocumentState after, IReadOnlyList<PageItem>? selection)
+    private void Perform(DocumentState after, IReadOnlyList<PageItem>? selection, PageItem? focus = null)
     {
         _undo.Add(new Edit(new DocumentState(Snapshot(), _outline), after));
         _redo.Clear();
-        Show(after, selection);
+        Show(after, selection, focus);
     }
 
-    private void Show(DocumentState target, IReadOnlyList<PageItem>? selection)
+    private void Show(DocumentState target, IReadOnlyList<PageItem>? selection, PageItem? focus = null)
     {
         _outline = target.Outline;
-        if (!target.Pages.SequenceEqual(Snapshot())) Show(target.Pages, selection);
+        if (!target.Pages.SequenceEqual(Snapshot())) Show(target.Pages, selection, focus);
         NotifyState();
         OutlineChanged?.Invoke();
     }
 
     /// <summary>목록을 <paramref name="target"/>과 같게 만들고, 바뀐 곳을 보여 주도록 알린다.</summary>
-    private void Show(PageState[] target, IReadOnlyList<PageItem>? selection)
+    private void Show(PageState[] target, IReadOnlyList<PageItem>? selection, PageItem? focus)
     {
         var existing = Pages.ToHashSet();
         var kept = target.Select(state => state.Item).ToHashSet();
@@ -335,9 +350,8 @@ public sealed partial class DocumentViewModel
             }
             else
             {
-                PageItem? focus = null;
-                if (changed.Count > 0) focus = changed[0];
-                else if (hasRemoved) focus = Pages[Math.Min(firstRemoved, Pages.Count - 1)];
+                if (focus is null && changed.Count > 0) focus = changed[0];
+                else if (focus is null && hasRemoved) focus = Pages[Math.Min(firstRemoved, Pages.Count - 1)];
                 CurrentPage = focus ?? CurrentPage;
                 PagesChanged?.Invoke(new PagesChange(focus, selection ?? (changed.Count > 0 ? changed : focus is null ? null : [focus]), []));
             }

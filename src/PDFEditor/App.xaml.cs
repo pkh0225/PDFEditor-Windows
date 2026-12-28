@@ -30,6 +30,7 @@ public partial class App : Application
         // 먼저 켜진 앱에 연결하지 못한 채 켜졌으면, 그 앱이 쓰고 있는 사본을 건드리지 않는다.
         if (_instance is not null) await windows.OfferRecoveryAsync(window);
         await windows.OpenAllAsync(paths, window);
+        DefaultPdfApp.OfferOnLaunch(windows.ActiveWindow, windows.Settings);
         await windows.Updates.CheckOnLaunchAsync(() => windows.ActiveWindow);
     }
 

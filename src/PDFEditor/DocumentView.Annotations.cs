@@ -222,8 +222,8 @@ public partial class DocumentView : IAnnotationHost
         }
     }
 
-    Task IAnnotationHost.AddAsync(int page, Annotation annotation) => page >= _model.Pages.Count
-        ? Task.CompletedTask : RunAsync(() => _model.AddAnnotationAsync(_model.Pages[page], annotation));
+    Task IAnnotationHost.AddAsync(IReadOnlyList<(int Page, Annotation Annotation)> added) => added.Any(item => item.Page >= _model.Pages.Count)
+        ? Task.CompletedTask : RunAsync(() => _model.AddAnnotationsAsync([.. added.Select(item => (_model.Pages[item.Page], item.Annotation))]));
 
     Task IAnnotationHost.ChangeAsync(int page, Annotation annotation, int target, Annotation changed) => ApplyAsync(page, annotation, target, changed);
 
@@ -274,9 +274,14 @@ public partial class DocumentView : IAnnotationHost
                 return AnnotationWindow.AskNote(OwnerWindow, "메모 수정", "메모 내용을 수정하세요", note.Content) is { } content
                     ? note with { Content = content } : null;
             case MarkupAnnotation markup:
-                if (AnnotationWindow.AskColor(OwnerWindow, "색 변경", "형광펜/밑줄 색을 고르세요", markup.Color) is not { } color) return null;
+                // 불투명한 형광펜은 흰색을 섞어 칠했으므로 섞기 전의 색을 보여 준다.
+                bool isSoft = markup is { Subtype: NativeMethods.AnnotationHighlight, Color.A: byte.MaxValue };
+                var current = isSoft ? AnnotationFactory.Deepen(markup.Color) : markup.Color;
+                if (AnnotationWindow.AskColor(OwnerWindow, "색 변경", "형광펜/밑줄 색을 고르세요", current) is not { } color) return null;
+                if ((color.R, color.G, color.B) == (current.R, current.G, current.B)) return null;
                 Defaults.MarkupColor = color;
                 ShowToolColor();
+                if (isSoft) color = AnnotationFactory.Soften(color);
                 return markup with { Color = Color.FromArgb(markup.Color.A, color.R, color.G, color.B) };
             case ShapeAnnotation shape:
                 if (AnnotationWindow.AskShape(OwnerWindow, "도형 수정", "테두리와 안쪽 색을 수정하세요", shape.Color, shape.Width, shape.Fill)

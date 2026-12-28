@@ -14,10 +14,21 @@ public sealed partial class DocumentViewModel
     public Task AddAnnotationAsync(PageItem page, Annotation annotation)
     {
         ArgumentNullException.ThrowIfNull(annotation);
+        return AddAnnotationsAsync([(page, annotation)]);
+    }
+
+    /// <summary>여러 페이지에 주석을 넣는다. 한 번에 되돌릴 수 있다.</summary>
+    public Task AddAnnotationsAsync(IReadOnlyList<(PageItem Page, Annotation Annotation)> added)
+    {
+        ArgumentNullException.ThrowIfNull(added);
         return EditAnnotationsAsync(async () =>
         {
-            var current = await page.Content.ReadAnnotationsAsync();
-            ReplaceAnnotations((page, [.. current, annotation]));
+            List<(PageItem, IReadOnlyList<Annotation>)> changes = [];
+            foreach (var group in added.GroupBy(item => item.Page, item => item.Annotation))
+            {
+                changes.Add((group.Key, [.. await group.Key.Content.ReadAnnotationsAsync(), .. group]));
+            }
+            ReplaceAnnotations([.. changes]);
         });
     }
 

@@ -93,7 +93,12 @@ public interface IAnnotationHost
     /// <summary>텍스트, 메모, 이미지, 서명 도구로 페이지의 한 곳을 눌렀다.</summary>
     Task PlaceAsync(int page, Point point);
 
-    Task AddAsync(int page, Annotation annotation);
+    /// <summary>주석들을 넣는다. 여러 페이지에 걸쳐도 한 번에 되돌릴 수 있다.</summary>
+    Task AddAsync(IReadOnlyList<(int Page, Annotation Annotation)> added);
+
+    /// <summary>글자 정보가 없는 스캔 페이지에서 글자를 고르려 한다. 처음이면 읽을지 묻는다.</summary>
+    /// <returns>이제 그 페이지의 글자를 쓸 수 있으면 true.</returns>
+    Task<bool> ReadScanAsync(int page);
 
     Task ChangeAsync(int page, Annotation annotation, int target, Annotation changed);
 

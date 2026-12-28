@@ -223,8 +223,8 @@ public sealed record InkAnnotation(
     };
 }
 
-/// <summary>다른 앱이 본문 글자에 붙인 형광펜·밑줄·취소선. 색만 바꿀 수 있다.</summary>
-/// <param name="Quads">글자마다 왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래.</param>
+/// <summary>본문 글자에 붙은 형광펜·밑줄·취소선. 색만 바꿀 수 있다.</summary>
+/// <param name="Quads">줄마다 글을 읽는 방향으로 왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래.</param>
 public sealed record MarkupAnnotation(int Subtype, PdfRect Box, IReadOnlyList<Point[]> Quads, Color Color, string Content) : Annotation
 {
     public override AnnotationKind Kind => AnnotationKind.Markup;
@@ -232,6 +232,40 @@ public sealed record MarkupAnnotation(int Subtype, PdfRect Box, IReadOnlyList<Po
     public override string Text => Content;
     public override bool CanMove => false;
     public override Annotation MoveBy(Vector offset) => this;
+
+    /// <summary>여러 줄이면 줄 사이의 빈 곳은 잡지 않는다.</summary>
+    public override bool IsHit(Point point, double tolerance) => Quads.Count == 0
+        ? base.IsHit(point, tolerance)
+        : Quads.Any(quad => point.X >= quad.Min(corner => corner.X) - tolerance && point.X <= quad.Max(corner => corner.X) + tolerance
+            && point.Y >= quad.Min(corner => corner.Y) - tolerance && point.Y <= quad.Max(corner => corner.Y) + tolerance);
+
+    /// <summary>형광펜은 파일에서 글자와 곱해 그리지만, 화면에 잠깐 직접 그릴 때는 같은 색이 되는 반투명으로 칠한다.</summary>
+    public override IReadOnlyList<ArtPath> Art => Subtype switch
+    {
+        NativeMethods.AnnotationHighlight => [.. Quads.Select(quad => new ArtPath(
+            [new('M', quad[0]), new('L', quad[1]), new('L', quad[3]), new('L', quad[2]), new('Z', default)], null, 0, Translucent))],
+        NativeMethods.AnnotationUnderline => [.. Quads.Select(Underline)],
+        _ => [],
+    };
+
+    private Color Translucent
+    {
+        get
+        {
+            var color = Color.A == byte.MaxValue ? AnnotationFactory.Deepen(Color) : Color;
+            color.A = AnnotationFactory.HighlightAlpha;
+            return color;
+        }
+    }
+
+    private ArtPath Underline(Point[] quad)
+    {
+        var up = quad[0] - quad[2];
+        double width = Math.Clamp(up.Length / 16, 0.75, 3);
+        // 굵기가 주석 영역 밖으로 나가 잘리지 않게 안쪽으로 올린다.
+        var shift = up.Length > 0 ? up / up.Length * (width / 2) : default;
+        return new ArtPath([new('M', quad[2] + shift), new('L', quad[3] + shift)], Color.FromRgb(Color.R, Color.G, Color.B), width, null);
+    }
 }
 
 /// <summary>모서리로 크기를, 손잡이로 회전을 바꿀 수 있는 주석.</summary>
