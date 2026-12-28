@@ -135,3 +135,9 @@ PDFEditor-Windows/
 ├── tests/PDFEditor.Tests/ # 테스트
 └── installer/            # 설치 프로그램과 함께 배포하는 라이선스
 ```
+
+## 라이선스
+
+[MIT 라이선스](LICENSE)로 배포합니다. 저작권과 라이선스 표시를 유지하면 누구나 자유롭게 사용, 수정, 재배포할 수 있습니다. 이 소프트웨어는 어떠한 보증 없이 제공되며, 사용 중 생긴 문제에 대해 제작자는 책임지지 않습니다.
+
+함께 배포하는 PDFium과 관련 라이브러리에는 각각의 라이선스가 적용됩니다. 전문은 [installer/licenses](installer/licenses)에 있습니다.
